@@ -14,6 +14,7 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 | 8 | "No more combinations" should be a clear pop-up in the middle of the screen | ✅ Done (check on phone) |
 | 9 | Fit and silhouette make pairings look wrong even when colours work | ⬜ |
 | 10 | Colour theory needs more rules and more accuracy | ⬜ |
+| 11 | Once you know a few combos that work, why keep opening the app? (retention) | ⬜ |
 
 ---
 
@@ -57,6 +58,9 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 **Problem:** Some colour judgements are inaccurate or too lenient.
 **Fixed looks like:** More rules (undertone matching, value contrast, how many accents, pattern and colour, and so on), checked against real outfits you mark as wrong. Collecting examples of bad picks will guide this.
 
+### 11. Retention: why keep using it?
+**Problem:** After a week or two you've learned the 3–4 combinations that work. You stop opening the app and fall back on the same safe outfits, so the app stops adding value and stops learning.
+**Fixed looks like:** The app keeps giving you something you can't get from memory: variety you wouldn't think of, awareness of what's clean, the right fit for today's plan, and a feeling that it knows you. Opening it each morning takes about 2 seconds and is worth it.
 
 ---
 
@@ -118,6 +122,17 @@ Motto: unbelievably simple, yet effective and powerful; innovative and creative.
 - **Self-test page (hidden):** a table of 30 reference outfits with expected tiers that is re-run after every rule change, so nothing silently regresses.
 - **Confidence line:** "I'm 90% sure about this one" vs "Experimental pick", shown honestly.
 - Simplest version: undertone + one-accent + shoe-anchor rules, checked against the reference table.
+
+### 11. Retention: why keep using it?
+- ⭐ **Fight the rut, out loud:** it notices repetition ("You've worn white tee + black jeans 4 of the last 7 days. Want something fresh?") and surfaces neglected pieces ("Your olive shirt hasn't been out in 3 weeks").
+- ⭐ **It knows what's clean, you don't:** laundry tracking means "your go-to jeans are due a wash" is something memory can't do. A "Today's pick" opens instantly with the clean, right-for-today answer.
+- ⭐ **Two-second morning ritual:** opening the app shows today's outfit immediately (pre-picked for your usual weekday place), with no taps needed. An optional daily notification or home-screen widget says "Today: navy tee + beige pants".
+- **Favourites become a feature, not an exit:** let you ★ save combos you love. The app rotates them smartly with new suggestions ("One favourite, one new idea"), so knowing your combos keeps you *in* the app.
+- **Discover mode:** once a week, one "stretch" outfit you've never tried that still scores well ("Trust me on this one").
+- **Wardrobe gaps:** "One pair of grey pants would unlock 9 new outfits." This gives a reason to come back before shopping.
+- **Outfit diary and stats:** a calendar of what you wore, your most-worn pieces, cost-per-wear, and a monthly "your style this month" recap.
+- **Streak and variety score:** a gentle "variety this week: 7/10" rather than nagging.
+- Simplest version: ★ favourites + a "you've worn this a lot lately" line + neglected-piece nudges.
 
 ### Suggested order to build
 1. Bad-reason chips (feed #9 and #10, very small).
