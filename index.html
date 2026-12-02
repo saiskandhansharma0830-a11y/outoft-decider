@@ -306,6 +306,11 @@ body.sheet-open { overflow: hidden; }
 .dialog-panel ul { padding-left: 18px; margin: 8px 0 14px; }
 .dialog-actions { display: grid; gap: 8px; margin-top: 8px; }
 .btn.prev { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.bad-sub { text-align: center; margin: 0 0 16px; font-size: 1rem !important; }
+.reason-chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 18px; }
+.reason-chips button { border: 1.5px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px;
+  min-height: 52px; padding: 10px 20px; font-size: 1.0625rem; font-weight: 500; cursor: pointer; }
+.reason-chips button[aria-pressed="true"] { background: var(--bad); border-color: var(--bad); color: #fff; }
 @keyframes dialog-pop { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
 </style>
 </head>
@@ -450,6 +455,18 @@ body.sheet-open { overflow: hidden; }
     <div class="dialog-actions">
       <button class="btn primary block" data-dclose type="button">Got it</button>
       <button class="btn block" id="dlgCloset" type="button">Go to My Closet</button>
+    </div>
+  </div>
+</div>
+
+<div id="badDialog" class="dialog hidden" role="dialog" aria-modal="true" aria-labelledby="badTitle">
+  <div class="dialog-backdrop" data-bclose></div>
+  <div class="dialog-panel">
+    <h2 id="badTitle">What felt off?</h2>
+    <p class="bad-sub">Tap what didn't work. It helps me learn your taste.</p>
+    <div class="reason-chips" id="reasonChips"></div>
+    <div class="dialog-actions">
+      <button class="btn primary block" id="btnBadSave" type="button">Save as Bad</button>
     </div>
   </div>
 </div>
@@ -1513,6 +1530,15 @@ function snapshotOutfit(o) { return { top: snapshotItem(o.top), bottom: snapshot
    another event that points at the one it supersedes; nothing is overwritten.
    The current label for an outfit is its most recent event. */
 const FEEDBACK_LABELS = ['good', 'bad'];
+/* Optional "what felt off?" answers attached to a Bad rating. */
+const BAD_REASONS = [
+  { key: 'colours', label: 'Colours' },
+  { key: 'fit', label: 'Fit / shape' },
+  { key: 'vibe', label: 'Vibe' },
+  { key: 'not-for-today', label: 'Not for today' },
+  { key: 'not-me', label: 'Just not me' },
+];
+let pendingBad = [];
 function latestFeedbackFor(outfitId) {
   for (let i = state.feedback.length - 1; i >= 0; i--) {
     const f = state.feedback[i];
@@ -1520,7 +1546,7 @@ function latestFeedbackFor(outfitId) {
   }
   return null;
 }
-function buildFeedbackEvent(label, rec, entry, previous) {
+function buildFeedbackEvent(label, rec, entry, previous, reasons) {
   const sc = rec.score, d = sc.colourDetails || {}, hd = rec.decision || {};
   const ex = explain(rec);
   return {
@@ -1531,6 +1557,7 @@ function buildFeedbackEvent(label, rec, entry, previous) {
     outfitId: entry.id,
     timestamp: nowIso(),
     label,
+    reasons: label === 'bad' && reasons && reasons.length ? reasons : [],
     supersedesEventId: previous ? previous.eventId : null,
     context: {
       weather: entry.context.weather,
@@ -1585,13 +1612,31 @@ function validateFeedbackEvent(f) {
   if (!f.outfit || !f.outfit.top || !f.outfit.bottom) return 'missing outfit snapshot';
   return null;
 }
-function recordFeedback(label) {
+/* Bad opens a centred dialog first; the rating is saved when it closes, with any reasons picked. */
+function badDialogOpen() { return !$('#badDialog').classList.contains('hidden'); }
+function openBadDialog() {
+  const cur = state.session && state.session.current; if (!cur) return;
+  const previous = latestFeedbackFor(cur.entry.id);
+  if (previous && previous.label === 'bad') { toast('Already saved as Bad'); return; }
+  pendingBad = [];
+  $('#reasonChips').innerHTML = BAD_REASONS.map(r => `<button type="button" data-reason="${r.key}" aria-pressed="false">${r.label}</button>`).join('');
+  $('#badDialog').classList.remove('hidden');
+  history.pushState({ overlay: true, tab: currentTab }, '');
+}
+function closeBadDialog(fromPop) {
+  if (!badDialogOpen()) return;
+  $('#badDialog').classList.add('hidden');
+  const reasons = pendingBad.slice(); pendingBad = [];
+  recordFeedback('bad', reasons);
+  if (!fromPop && history.state && history.state.overlay) history.back();
+}
+function recordFeedback(label, reasons) {
   const cur = state.session && state.session.current;
   if (!cur || !FEEDBACK_LABELS.includes(label)) return;
   const { rec, entry } = cur;
   const previous = latestFeedbackFor(entry.id);
   if (previous && previous.label === label) { toast(`Already saved as ${cap(label)}`); return; }
-  const event = buildFeedbackEvent(label, rec, entry, previous);
+  const event = buildFeedbackEvent(label, rec, entry, previous, reasons);
   state.feedback.push(event);
   if (!saveFeedback()) { state.feedback.pop(); return; } // Store.write already reported the error
   entry.rating = label;
@@ -1689,11 +1734,11 @@ function renderOutfit() {
     <div class="wear-row">${entry.wornEventId
       ? `<span class="small muted">Marked as worn ✓</span> <button class="link-btn" id="btnUndoWear" type="button">Undo</button>`
       : `<button class="btn block" id="btnWear" type="button">I wore this</button>`}</div>
-    <p class="small muted fb-status">${fb ? `✓ Saved as <b>${cap(fb.label)}</b>. Tap the other button to change it; both answers are kept.` : 'Rate this outfit to add it to your feedback dataset.'}</p>
+    <p class="small muted fb-status">${fb ? `✓ Saved as <b>${cap(fb.label)}</b>${fb.reasons && fb.reasons.length ? ' (' + fb.reasons.map(k => (BAD_REASONS.find(r => r.key === k) || { label: k }).label.toLowerCase()).join(', ') + ')' : ''}. Tap the other button to change it; both answers are kept.` : 'Rate this outfit to add it to your feedback dataset.'}</p>
   </div>`;
 
   $('#btnGood').onclick = () => recordFeedback('good');
-  $('#btnBad').onclick = () => recordFeedback('bad');
+  $('#btnBad').onclick = openBadDialog;
   $('#btnPrev').onclick = previousOutfit;
   const bw = $('#btnWear'); if (bw) bw.onclick = wearOutfit;
   const bu = $('#btnUndoWear'); if (bu) bu.onclick = undoWear;
@@ -2055,8 +2100,8 @@ function showBanner(msg) { const b = $('#storageBanner'); b.textContent = msg; b
 let currentTab = null, baseTab = null;
 function switchTab(name, fromPop) {
   const st = history.state || {};
-  const hadOverlay = !$('#colourSheet').classList.contains('hidden') || !$('#dialog').classList.contains('hidden');
-  closeColourSheet(true); closeDialog(true);
+  const hadOverlay = !$('#colourSheet').classList.contains('hidden') || !$('#dialog').classList.contains('hidden') || badDialogOpen();
+  closeColourSheet(true); closeDialog(true); closeBadDialog(true);
   if (!fromPop) {
     if (baseTab === null) { baseTab = name; history.replaceState({ tab: name, base: true }, ''); }
     else if (hadOverlay && st.overlay) history.replaceState({ tab: name }, '');
@@ -2115,7 +2160,7 @@ function feedbackToCsvRow(f, latestIds) {
   const compPts = (k) => comp[k] ? comp[k].pts : bd[k];
   const rels = (r.colourRelationships || []).map(x => `${x.pieces.join('+')}: ${x.colours.join('/')} ${x.relation} (${x.score})`);
   const row = {
-    event_id: f.eventId, outfit_id: f.outfitId, timestamp: f.timestamp, label: f.label,
+    event_id: f.eventId, outfit_id: f.outfitId, timestamp: f.timestamp, label: f.label, bad_reasons: f.reasons || [],
     is_current_label: latestIds.has(f.eventId), supersedes_event_id: f.supersedesEventId,
     schema_version: f.schemaVersion, engine_version: f.engineVersion, legacy_record: !!f.legacy,
     weather: c.weather, occasion: c.occasion, rank: c.rank ?? f.rank, candidates: c.candidates ?? f.candidates, reroll_index: c.rerollIndex ?? f.rerollIndex,
@@ -2312,15 +2357,23 @@ function init() {
     const m = { mixH: 'h', mixL: 'l', mixS: 's' }[e.target.id];
     if (m) { mix[m] = +e.target.value; updateMix(); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeColourSheet(); closeDialog(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeColourSheet(); closeDialog(); closeBadDialog(); } });
   window.addEventListener('popstate', (e) => {
     if (!$('#colourSheet').classList.contains('hidden')) return closeColourSheet(true);
     if (!$('#dialog').classList.contains('hidden')) return closeDialog(true);
+    if (badDialogOpen()) return closeBadDialog(true);
     const t = (e.state && e.state.tab) || baseTab;
     if (t && t !== currentTab) switchTab(t, true);
   });
   $('#dialog').addEventListener('click', (e) => { if (e.target.closest('[data-dclose]')) closeDialog(); });
   $('#dlgCloset').onclick = () => switchTab('wardrobe');
+  $('#reasonChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-reason]'); if (!b) return;
+    const k = b.dataset.reason, on = !pendingBad.includes(k);
+    pendingBad = on ? [...pendingBad, k] : pendingBad.filter(x => x !== k);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  $('#badDialog').addEventListener('click', (e) => { if (e.target.closest('[data-bclose]') || e.target.closest('#btnBadSave')) closeBadDialog(); });
   fillWashSelect($('#fWash'));
   $('#fType').addEventListener('change', suggestWash);
   $('#fWash').addEventListener('change', (e) => { e.target.dataset.touched = '1'; if (e.target.value) setFieldError(e.target, ''); });

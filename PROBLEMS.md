@@ -135,6 +135,7 @@ Motto: unbelievably simple, yet effective and powerful; innovative and creative.
 - Simplest version: ★ favourites + a "you've worn this a lot lately" line + neglected-piece nudges.
 
 ### Suggested order to build
+(Step 1, Bad-reason chips, is built: tapping Bad opens a centred "What felt off?" dialog.)
 1. Bad-reason chips (feed #9 and #10, very small).
 2. #4 "Where to?" place chips.
 3. #9 Fit + Vibe fields and rules.
