@@ -15,6 +15,7 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 | 9 | Fit and silhouette make pairings look wrong even when colours work | ⬜ |
 | 10 | Colour theory needs more rules and more accuracy | ⬜ |
 | 11 | Once you know a few combos that work, why keep opening the app? (retention) | ⬜ |
+| 12 | 🔥 **HIGH PRIORITY:** the UI feels static, basic and passive, like running a presentation | ⬜ |
 
 ---
 
@@ -57,6 +58,10 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 ### 10. Tighter colour theory
 **Problem:** Some colour judgements are inaccurate or too lenient.
 **Fixed looks like:** More rules (undertone matching, value contrast, how many accents, pattern and colour, and so on), checked against real outfits you mark as wrong. Collecting examples of bad picks will guide this.
+
+### 12. 🔥 HIGH PRIORITY: the UI is static, basic and passive
+**Problem:** The app feels like a slide deck. Switching sections is a hard cut to a new "slide", and screens are flat and quiet. Small but important information (what's in the wash, wears left, today's plan, the current outfit's verdict) is easy to miss because nothing draws attention to it or stays in view while you scroll.
+**Fixed looks like:** The app feels alive and physical. Moving between sections flows, actions give instant feedback, and the important small things stay visible (sticky) and are noticeable without being noisy. It should still feel minimal and Apple-like: motion and emphasis with purpose, never decoration.
 
 ### 11. Retention: why keep using it?
 **Problem:** After a week or two you've learned the 3–4 combinations that work. You stop opening the app and fall back on the same safe outfits, so the app stops adding value and stops learning.
@@ -123,6 +128,19 @@ Motto: unbelievably simple, yet effective and powerful; innovative and creative.
 - **Confidence line:** "I'm 90% sure about this one" vs "Experimental pick", shown honestly.
 - Simplest version: undertone + one-accent + shoe-anchor rules, checked against the reference table.
 
+### 12. 🔥 A UI that feels alive (high priority)
+- ⭐ **Sticky "status strip" under the header:** one slim line that stays pinned while you scroll, showing what matters right now ("Office · Cool · 2 items in the wash · 4 clean tops"). Tap it to change context. Important info stops being buried.
+- ⭐ **Sticky action bar on Decide:** Reroll / Previous / Good / Bad stay pinned at the bottom of the outfit card, so you never scroll to rate an outfit.
+- ⭐ **Real transitions between tabs:** a short slide-and-fade (about 200 ms) in the direction of the tab you chose, instead of an instant swap. Respects the "reduce motion" setting.
+- ⭐ **The outfit is the hero:** a large, visual outfit "stack" (garments as colour-blocks, or photos once #1 exists) with the verdict as a bold headline, instead of a list of rows. New outfits slide or flip in on Reroll, and Previous slides back the other way.
+- **Swipe gestures on the outfit card:** swipe right = Good, swipe left = Bad (opens the reasons dialog), swipe down = Reroll. One thumb, no hunting for buttons. Buttons stay as a fallback.
+- **Haptic and visual feedback:** a light vibration on Good/Bad/Reroll (where the phone allows), buttons that press in, and a small ✓ animation when feedback is saved.
+- **Make small facts palpable:** colour-coded chips with icons for wash status (amber dot on items near their wash limit), wears-left rings on closet items, and a badge on the My Closet tab when something needs washing.
+- **Subtle depth, not clutter:** soft shadows and layered cards, a header that shrinks as you scroll, and skeleton/fade-in states so nothing "pops" in abruptly.
+- **Personality in motion:** the voice line ("Navy and beige, calm and sharp, like you like it") types or fades in under the outfit, tying into the "knows you" idea.
+- **Dashboard feel for My Data:** a few big, animated numbers and small charts (Good vs Bad over time, most-worn items, top Bad reasons) instead of plain text.
+- Simplest version: tab transitions + sticky status strip + sticky action bar + press/feedback animations. No new data needed.
+
 ### 11. Retention: why keep using it?
 - ⭐ **Fight the rut, out loud:** it notices repetition ("You've worn white tee + black jeans 4 of the last 7 days. Want something fresh?") and surfaces neglected pieces ("Your olive shirt hasn't been out in 3 weeks").
 - ⭐ **It knows what's clean, you don't:** laundry tracking means "your go-to jeans are due a wash" is something memory can't do. A "Today's pick" opens instantly with the clean, right-for-today answer.
@@ -136,6 +154,7 @@ Motto: unbelievably simple, yet effective and powerful; innovative and creative.
 
 ### Suggested order to build
 (Step 1, Bad-reason chips, is built: tapping Bad opens a centred "What felt off?" dialog.)
+**New: #12 (UI feels static) is marked high priority.** Suggest doing its simplest version early, because every later feature (places, moods, favourites) will sit on top of the screen it reshapes.
 1. Bad-reason chips (feed #9 and #10, very small).
 2. #4 "Where to?" place chips.
 3. #9 Fit + Vibe fields and rules.
