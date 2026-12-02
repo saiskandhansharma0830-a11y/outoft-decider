@@ -306,6 +306,7 @@ body.sheet-open { overflow: hidden; }
 .dialog-panel ul { padding-left: 18px; margin: 8px 0 14px; }
 .dialog-actions { display: grid; gap: 8px; margin-top: 8px; }
 .btn.prev { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+.dialog-top { z-index: 90; }
 .bad-sub { text-align: center; margin: 0 0 16px; font-size: 1rem !important; }
 .reason-chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 18px; }
 .reason-chips button { border: 1.5px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px;
@@ -334,7 +335,6 @@ body.sheet-open { overflow: hidden; }
 
 <main class="wrap">
   <div id="storageBanner" class="banner warn hidden" role="alert"></div>
-  <div id="updateBanner" class="banner hidden" role="status">A new version is ready. <button class="link-btn" id="btnUpdate" type="button" style="min-height:0;padding:0">Update now</button></div>
 
   <!-- ============ DECIDE ============ -->
   <section id="tab-today" role="tabpanel">
@@ -455,6 +455,18 @@ body.sheet-open { overflow: hidden; }
     <div class="dialog-actions">
       <button class="btn primary block" data-dclose type="button">Got it</button>
       <button class="btn block" id="dlgCloset" type="button">Go to My Closet</button>
+    </div>
+  </div>
+</div>
+
+<div id="updateDialog" class="dialog dialog-top hidden" role="alertdialog" aria-modal="true" aria-labelledby="updTitle">
+  <div class="dialog-backdrop"></div>
+  <div class="dialog-panel">
+    <div class="dlg-icon" aria-hidden="true">⬆️</div>
+    <h2 id="updTitle">Update ready</h2>
+    <p class="bad-sub">A new version of Outfit Decider is ready. Your closet and feedback stay exactly as they are.</p>
+    <div class="dialog-actions">
+      <button class="btn primary block" id="btnUpdate" type="button">Update now</button>
     </div>
   </div>
 </div>
@@ -2319,9 +2331,13 @@ function setupPwa() {
 
   // Offline support + update flow (service workers need http(s), not file://).
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    // Required update: a centred pop-up whose only choice is Update now (no backdrop tap, Escape or Back to dismiss).
     const offerUpdate = (worker) => {
-      const bar = $('#updateBanner'); bar.classList.remove('hidden');
-      $('#btnUpdate').onclick = () => worker.postMessage('SKIP_WAITING');
+      const d = $('#updateDialog'); if (!d.classList.contains('hidden')) return;
+      d.classList.remove('hidden'); document.body.classList.add('sheet-open');
+      history.pushState({ overlay: true, tab: currentTab }, '');
+      const b = $('#btnUpdate'); b.focus();
+      b.onclick = () => { b.disabled = true; b.textContent = 'Updating…'; worker.postMessage('SKIP_WAITING'); };
     };
     navigator.serviceWorker.register('sw.js').then((reg) => {
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
@@ -2359,6 +2375,7 @@ function init() {
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeColourSheet(); closeDialog(); closeBadDialog(); } });
   window.addEventListener('popstate', (e) => {
+    if (!$('#updateDialog').classList.contains('hidden')) { history.pushState({ overlay: true, tab: currentTab }, ''); return; }
     if (!$('#colourSheet').classList.contains('hidden')) return closeColourSheet(true);
     if (!$('#dialog').classList.contains('hidden')) return closeDialog(true);
     if (badDialogOpen()) return closeBadDialog(true);
