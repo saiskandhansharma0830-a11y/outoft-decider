@@ -431,6 +431,15 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
   .topbar.scrolled { box-shadow: 0 4px 20px rgba(0,0,0,.5); }
 }
 
+/* Places, layers, belts */
+.seg .add-place { border-style: dashed; color: var(--accent); background: transparent; }
+.place-hint { margin: 10px 0 16px; }
+.place-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.dialog-panel .seg { justify-content: center; }
+.dialog-panel .field > span { text-align: left; }
+.blk.jacket { min-height: 78px; border-radius: 22px 22px 14px 14px; }
+.blk.belt { min-height: 44px; }
+.blk.hiddenunder { min-height: 46px; opacity: .5; }
 /* Centred pop-up (used for "no more combinations"). */
 .dialog { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .dialog-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.4); animation: sheet-fade .18s ease; }
@@ -480,10 +489,9 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
     <p class="page-sub">Tell me about today and I'll pick the strongest outfit from your closet.</p>
     <div class="banner hidden" id="backupNudge"><span id="backupNudgeText"></span> <button class="link-btn" id="btnNudgeBackup" type="button" style="min-height:0;padding:0">Back up now</button></div>
     <div class="card" id="ctxCard">
-      <p class="label">Weather</p>
-      <div class="seg" id="weatherSeg" style="margin-bottom:18px"></div>
-      <p class="label">Occasion</p>
-      <div class="seg" id="occasionSeg" style="margin-bottom:20px"></div>
+      <p class="label">Where to?</p>
+      <div class="seg" id="placeSeg"></div>
+      <p class="small muted place-hint" id="placeHint"></p>
       <button class="btn primary block" id="btnGenerate">Decide my outfit</button>
     </div>
     <div id="outfitArea"></div>
@@ -614,6 +622,25 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
   </div>
 </div>
 
+<div id="placeDialog" class="dialog hidden" role="dialog" aria-modal="true" aria-labelledby="placeTitle">
+  <div class="dialog-backdrop" data-pclose></div>
+  <div class="dialog-panel">
+    <h2 id="placeTitle">Add a place</h2>
+    <p class="bad-sub">Where you're going decides how warm and how smart the outfit should be.</p>
+    <label class="field"><span>Place name</span>
+      <input type="text" id="pName" maxlength="24" placeholder="e.g. My cold office" autocomplete="off" aria-invalid="false"></label>
+    <p class="label">How does it feel there?</p>
+    <div class="seg" id="pFeel" style="margin-bottom:16px"></div>
+    <p class="label">How smart is it?</p>
+    <div class="seg" id="pOcc" style="margin-bottom:18px"></div>
+    <div class="dialog-actions">
+      <button class="btn primary block" id="btnPlaceSave" type="button">Save place</button>
+      <button class="btn block" data-pclose type="button">Cancel</button>
+    </div>
+    <div id="pList"></div>
+  </div>
+</div>
+
 <div id="badDialog" class="dialog hidden" role="dialog" aria-modal="true" aria-labelledby="badTitle">
   <div class="dialog-backdrop" data-bclose></div>
   <div class="dialog-panel">
@@ -639,8 +666,8 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 /* ---------------------------------------------------------------------
    1. Constants & reference data
    --------------------------------------------------------------------- */
-const SCHEMA_VERSION = 4;
-const ENGINE_VERSION = 'rules-5.0';
+const SCHEMA_VERSION = 5;
+const ENGINE_VERSION = 'rules-6.0';
 const KEYS = {
   meta: 'outfitDecider.meta',
   wardrobe: 'outfitDecider.wardrobe',
@@ -657,22 +684,28 @@ const ROLES = [
   { key: 'bottom', label: 'Bottom' },
   { key: 'shoes', label: 'Shoes' },
   { key: 'hoodie', label: 'Hoodie' },
+  { key: 'jacket', label: 'Jacket' },
+  { key: 'belt', label: 'Belt' },
 ];
 /* The fixed item types the user can choose. Each type carries derived
    traits the engine uses: its outfit role, formality (0 casual – 2 smart)
    and warmth (0 light – 2 heavy). The user only ever picks the type. */
 const TYPES = [
   { key: 'tshirt', label: 'T-shirt', role: 'top', formality: 0, warmth: 0 },
+  { key: 'polo', label: 'Polo', role: 'top', formality: 1, warmth: 0 },
   { key: 'shirt', label: 'Shirt', role: 'top', formality: 2, warmth: 1 },
   { key: 'hoodie', label: 'Hoodie', role: 'hoodie', formality: 0, warmth: 2 },
+  // Jackets and overcoats are always treated as worn open, so the top under them is the visible "frame".
+  { key: 'jacket', label: 'Jacket / Overcoat', noun: 'jacket', role: 'jacket', formality: 1.5, warmth: 2 },
   { key: 'pants', label: 'Pants', role: 'bottom', formality: 1.5, warmth: 1 },
   { key: 'jeans', label: 'Jeans', role: 'bottom', formality: 0.5, warmth: 1 },
+  { key: 'belt', label: 'Belt', role: 'belt', formality: null, warmth: 0 },
   { key: 'shoes', label: 'Shoes', role: 'shoes', formality: null, warmth: 1 },
 ];
 const TYPE_MAP = Object.fromEntries(TYPES.map(t => [t.key, t]));
 /* Laundry: how many wears before an item needs washing. The user sets this per item;
    these are only the suggestions pre-filled when a type is chosen (null = never tracked). */
-const WASH_SUGGESTION = { tshirt: 1, shirt: 2, pants: 4, jeans: 5, hoodie: 6, shoes: null };
+const WASH_SUGGESTION = { tshirt: 1, polo: 2, shirt: 2, pants: 4, jeans: 5, hoodie: 6, jacket: 12, belt: null, shoes: null };
 const WASH_MAX = 30;
 const WEATHER = [
   { key: 'hot', label: 'Hot' },
@@ -686,6 +719,19 @@ const OCCASIONS = [
   { key: 'smart-casual', label: 'Smart casual', target: 1 },
   { key: 'smart', label: 'Smart', target: 2 },
   { key: 'active', label: 'Active / errands', target: 0 },
+];
+/* How a place feels (not the weather outside: people dress for where they are going).
+   Same scale as before, so older records stay readable. */
+const FEELS = WEATHER;
+/* "Where to?": each place carries how it feels and how smart it is. One feel per place for now. */
+const DEFAULT_PLACES = [
+  { key: 'college', label: 'College', feel: 'mild', occasion: 'casual' },
+  { key: 'office', label: 'Office', feel: 'cool', occasion: 'smart-casual' },
+  { key: 'outdoors', label: 'Outdoors', feel: 'warm', occasion: 'active' },
+  { key: 'mall', label: 'Mall / Cinema', feel: 'cool', occasion: 'casual' },
+  { key: 'gym', label: 'Gym', feel: 'warm', occasion: 'active' },
+  { key: 'night', label: 'Night out', feel: 'mild', occasion: 'smart-casual' },
+  { key: 'formal', label: 'Formal event', feel: 'mild', occasion: 'smart' },
 ];
 
 /* Colour metadata.
@@ -991,6 +1037,9 @@ const MIGRATIONS = {
     s.laundryDefaultsApplied = true;
     return s;
   },
+  // v4 → v5: places replace weather, and outfits can have a jacket and a belt. Nothing in stored data
+  // needs rewriting: older records keep their own weather/occasion context and simply have no jacket or belt.
+  4: (s) => s,
 };
 function migrateData(data, fromVersion) {
   let v = fromVersion;
@@ -1029,7 +1078,7 @@ const state = {
   history: [],
   feedback: [],
   wears: [],       // append-only wear / wash events
-  prefs: { weather: 'mild', occasion: 'casual' },
+  prefs: { place: 'college', places: [] },   // places: the user's own, on top of DEFAULT_PLACES
   session: null,   // { contextKey, ranked:[], shownKeys:Set, cursor, current }
 };
 
@@ -1064,7 +1113,7 @@ const dirtyItems = () => state.wardrobe.filter(isDirty);
 /* Engine view of an item: stored fields plus traits derived from its type. */
 function withTraits(item) {
   const t = TYPE_MAP[item.type];
-  return { ...item, category: t.role, typeLabel: t.label, formality: t.formality, warmth: t.warmth };
+  return { ...item, category: t.role, typeLabel: t.noun || t.label, formality: t.formality, warmth: t.warmth };
 }
 const typeLabel = (key) => (TYPE_MAP[key] || {}).label || key;
 
@@ -1086,13 +1135,41 @@ function loadState() {
   const w2 = Store.read(KEYS.wears, []);
   state.wears = Array.isArray(w2) ? w2 : [];
   const p = Store.read(KEYS.prefs, null);
-  if (p && typeof p === 'object') state.prefs = { ...state.prefs, ...p };
+  if (p && typeof p === 'object') mergePrefs(p); else normalisePrefs();
 }
 const saveWardrobe = () => Store.write(KEYS.wardrobe, state.wardrobe);
 const saveHistory = () => Store.write(KEYS.history, state.history.slice(-HISTORY_LIMIT));
 const saveFeedback = () => Store.write(KEYS.feedback, state.feedback);
 const savePrefs = () => Store.write(KEYS.prefs, state.prefs);
 const saveWears = () => Store.write(KEYS.wears, state.wears);
+
+/* ---- Places ---- */
+const allPlaces = () => DEFAULT_PLACES.concat(state.prefs.places || []);
+const currentPlace = () => allPlaces().find(p => p.key === state.prefs.place) || DEFAULT_PLACES[0];
+function placeContext() { const p = currentPlace(); return { place: p.key, placeLabel: p.label, feel: p.feel, occasion: p.occasion }; }
+/* Readable label for a stored context. Older records have weather + occasion instead of a place. */
+function ctxLabel(c) {
+  c = c || {};
+  if (c.placeLabel) return c.placeLabel + ' · ' + labelOf(FEELS, c.feel);
+  return [c.weather && labelOf(FEELS, c.weather), c.occasion && labelOf(OCCASIONS, c.occasion)].filter(Boolean).join(' · ') || 'Outfit';
+}
+/* Merge stored preferences. Older ones have weather + occasion but no place, so the place is
+   worked out from the occasion instead of silently keeping the default. */
+function mergePrefs(p) {
+  state.prefs = { ...state.prefs, ...p };
+  if (!p.place) delete state.prefs.place;
+  normalisePrefs();
+}
+/* Make saved preferences safe, and move older "weather + occasion" settings to the nearest place. */
+function normalisePrefs() {
+  const p = state.prefs;
+  p.places = (Array.isArray(p.places) ? p.places : []).filter(x => x && typeof x.key === 'string' && typeof x.label === 'string'
+    && FEELS.some(f => f.key === x.feel) && OCCASIONS.some(o => o.key === x.occasion)).slice(0, 12);
+  if (!allPlaces().some(x => x.key === p.place)) {
+    const byOcc = { casual: 'college', 'smart-casual': 'office', smart: 'formal', active: 'gym' };
+    p.place = byOcc[p.occasion] || 'college';
+  }
+}
 
 /* ---------------------------------------------------------------------
    5. Recommendation engine (deterministic rules, no AI model)
@@ -1205,18 +1282,20 @@ function colourRelation(aKey, bKey) {
   return { score: round2(clamp(score, -1, 1)), relation: pick.relation, text: pick.text };
 }
 
-/* Visible pieces with their approximate share of the outfit's visual area.
-   A hoodie covers most of the top, leaving only the neckline/hem visible. */
+/* The pieces whose colour is actually seen, each with a structural weight.
+   Weights are NOT screen area: a colour at chest or face level (the top under an open jacket)
+   matters as much as the jacket over it, so it is never discounted for showing less.
+   Only a hoodie hides what is under it. The belt is judged separately: it must match the shoes. */
 function visiblePieces(o) {
-  const list = o.hoodie
-    ? [['hoodie', o.hoodie, 0.40], ['top', o.top, 0.12]]
-    : [['top', o.top, 0.50]];
-  list.push(['bottom', o.bottom, 0.38]);
+  let list;
+  if (o.hoodie) list = [['hoodie', o.hoodie, 0.50]];                                 // a hoodie hides the top completely
+  else if (o.jacket) list = [['jacket', o.jacket, 0.30], ['top', o.top, 0.30]];      // jackets are always open: the top is the frame
+  else list = [['top', o.top, 0.50]];
+  list.push(['bottom', o.bottom, o.jacket ? 0.30 : 0.38]);
   if (o.shoes) list.push(['shoes', o.shoes, 0.10]);
   const sum = list.reduce((s, x) => s + x[2], 0);
   return list.map(([role, item, a]) => ({ role, item, c: colorOf(item.color), area: a / sum }));
 }
-
 const COLOUR_WEIGHTS = { harmony: 35, saturation: 20, contrast: 15, temperature: 10, shoes: 10, balance: 10 };
 const TIERS = [
   { key: 'excellent', label: 'Excellent', min: 85, color: 'var(--good)' },
@@ -1260,6 +1339,19 @@ function analyseColours(o) {
   for (const p of pairs) {
     if (p === main || p.b === shoes) continue;
     if (p.rel.score < -0.15) note(p.rel.text, p.rel.score * 6);
+  }
+
+  // Jacket (always worn open): the top under it is the frame at chest and face level. It already gets full
+  // weight against the jacket in the pair scores above; here we say how it works and how it connects.
+  if (o.jacket) {
+    const J = P[0], T = P[1];
+    const fp = pairs.find(p => p.a === J && p.b === T);
+    const gapL = Math.abs(J.c.lightness - T.c.lightness);
+    if (fp.rel.score >= 0.6 && gapL >= 0.4) note(`the ${pieceName(T)} frames the ${pieceName(J)} with sharp contrast at the chest, a classic layered look`, 3);
+    else if (fp.rel.relation === 'tonal' && fp.rel.score >= 0.45) note(`the ${pieceName(T)} under the ${pieceName(J)} reads tonal and quiet`, 2);
+    else if (fp.rel.score >= 0.6) note(`the ${pieceName(T)} sits well under the open ${pieceName(J)}`, 2);
+    const echo = P.find(p => (p.role === 'bottom' || p.role === 'shoes') && (colourDistance(p.c.ok, T.c.ok) < 0.04 || (sameFamily(p.c, T.c) && T.c.neutrality < 0.9)));
+    if (echo) note(`the ${pieceName(T)} is picked up again by the ${pieceName(echo)}`, 1.5);
   }
 
   // 2. Saturation balance: prefer one focal colour supported by quieter pieces.
@@ -1337,6 +1429,20 @@ function analyseColours(o) {
     shoeScore = clamp(shoeScore, -1, 1);
   }
 
+  // Belt: counts only when visible (not under a hoodie). Small, but a wrong belt breaks the outfit, so it must match the shoes.
+  if (shoes && o.belt && !o.hoodie) {
+    const bc = colorOf(o.belt.color), sc = shoes.c;
+    const warmLeather = (c) => c.family === 'brown' || c.family === 'beige';
+    let adj = 0;
+    if (colourDistance(bc.ok, sc.ok) < 0.04) { adj = 0.15; note(`the ${lc(bc)} belt matches the ${lc(sc)} shoes`, 2); }
+    else if (sc.lightness > 0.8) { if (isLoud(bc)) { adj = -0.3; note(`the ${lc(bc)} belt draws the eye away from the rest of the outfit`, -2); } }  // light trainers need no matching belt
+    else if ((bc.isBlack && warmLeather(sc)) || (sc.isBlack && warmLeather(bc))) { adj = -0.6; note(`a ${lc(bc)} belt with ${lc(sc)} shoes is a classic mismatch`, -4); }
+    else if (sameFamily(bc, sc)) { adj = 0.05; note(`the ${lc(bc)} belt and ${lc(sc)} shoes sit in the same colour family`, 1); }
+    else if (isLoud(bc)) { adj = -0.3; note(`the ${lc(bc)} belt draws the eye away from the rest of the outfit`, -2); }
+    else adj = -0.1;
+    shoeScore = clamp(shoeScore + adj, -1, 1);
+  }
+
   // 6. Visual balance: how many separate colour families are in play.
   const families = new Set(P.filter(p => p.c.neutrality < 0.6).map(p => p.c.family));
   const k = families.size;
@@ -1369,6 +1475,9 @@ function analyseColours(o) {
     temperatures: { warm: byTemp('warm'), cool: byTemp('cool'), neutral: byTemp('neutral') },
     temperatureVerdict: temps.size <= 1 ? 'consistent' : temperature >= 0.7 ? 'intentional-contrast' : temperature >= 0.4 ? 'bridged-by-neutral' : 'disconnected',
     upperBottomLightnessGap: round2(dL),
+    layer: o.hoodie ? 'hoodie' : o.jacket ? 'jacket' : null,
+    topHidden: !!o.hoodie,
+    beltVisible: !!(o.belt && !o.hoodie),
   };
   return { score, tier, components, notes, clash, details };
 }
@@ -1381,37 +1490,41 @@ function analyseColours(o) {
    Good/Bad feedback deliberately does NOT feed back into scoring: it is
    collected as a raw dataset for a future personalised system. */
 function contextAdjustments(o, ctx, prefModel) {
-  const adj = { formality: 0, weather: 0 };
+  const adj = { formality: 0, warmth: 0 };
   const notes = [];
   const add = (k, pts, text) => { adj[k] += pts; if (text) notes.push({ text: cap(text), impact: pts / 2 }); };
-  const pieces = [o.top, o.bottom, o.shoes, o.hoodie].filter(Boolean);
+  const outer = o.hoodie || o.jacket;
+  // A hoodie hides the top, so only what shows sets the formality of the look; a jacket shows the top.
+  const pieces = [o.bottom, o.shoes, o.hoodie, o.jacket].filter(Boolean);
+  if (!o.hoodie) pieces.push(o.top);
 
-  // Formality (derived from item type; shoes are not typed by formality).
+  // Formality (derived from item type; shoes and belts are not typed by formality).
   const occ = OCCASIONS.find(x => x.key === ctx.occasion) || OCCASIONS[0];
   const forms = pieces.filter(p => p.formality != null).map(p => p.formality);
   const avgF = forms.reduce((a, b) => a + b, 0) / forms.length;
   const gap = Math.abs(avgF - occ.target);
   const over = avgF > occ.target;
-  if (gap < 0.5) add('formality', 2, `a ${o.top.typeLabel.toLowerCase()} with ${o.bottom.typeLabel.toLowerCase()} suits a ${occ.label.toLowerCase()} day`);
+  const lead = outer || o.top;
+  if (gap < 0.5) add('formality', 2, `a ${lead.typeLabel.toLowerCase()} with ${o.bottom.typeLabel.toLowerCase()} suits a ${occ.label.toLowerCase()} day`);
   else add('formality', -(over ? 6 : 12) * gap, gap >= 1 ? `a bit ${over ? 'dressy' : 'casual'} for ${occ.label.toLowerCase()}` : null);
   if (Math.max(...forms) - Math.min(...forms) >= 2) add('formality', -3, null);
 
-  // Weather (warmth derived from item type).
-  const w = ctx.weather;
-  if (!o.hoodie && o.top.warmth === 0 && (w === 'cold' || w === 'cool')) add('weather', w === 'cold' ? -12 : -6, `a T-shirt on its own is light for ${w} weather`);
-  if (o.top.warmth === 0 && w === 'hot') add('weather', 1, 'a T-shirt keeps you cool in the heat');
-  if (o.hoodie) add('weather', { hot: -30, warm: -15, mild: -2, cool: 3, cold: 4 }[w] ?? 0, null);
-  else if (w === 'cold') add('weather', -8, null);
+  // Warmth: how the place feels (derived from item type). Weather outside is deliberately not used.
+  const f = ctx.feel;
+  if (!outer && o.top.warmth === 0 && (f === 'cold' || f === 'cool')) add('warmth', f === 'cold' ? -12 : -6, `a ${o.top.typeLabel.toLowerCase()} on its own is light for a ${f} place`);
+  if (o.top.warmth === 0 && f === 'hot') add('warmth', 1, `a ${o.top.typeLabel.toLowerCase()} keeps you cool in the heat`);
+  if (o.hoodie) add('warmth', { hot: -30, warm: -15, mild: -2, cool: 3, cold: 4 }[f] ?? 0, null);
+  else if (o.jacket) add('warmth', { hot: -30, warm: -12, mild: -1, cool: 3, cold: 5 }[f] ?? 0, null);
+  else if (f === 'cold') add('warmth', -8, null);
 
   return { adj: mapValues(adj, round1), notes };
 }
-
 /* Score a complete outfit: colour analysis (0–100) + context adjustments. */
 function scoreOutfit(o, ctx, prefModel) {
   const colour = analyseColours(o);
   const context = contextAdjustments(o, ctx, prefModel);
   // rankScore orders outfits; the displayed total is the same value kept within 0–100.
-  const rankScore = round1(colour.score + context.adj.formality + context.adj.weather);
+  const rankScore = round1(colour.score + context.adj.formality + context.adj.warmth);
   const total = clamp(rankScore, 0, 100);
   const breakdown = { colour: colour.score };
   for (const [k, v] of Object.entries(colour.components)) breakdown[k] = v.pts;
@@ -1436,68 +1549,85 @@ function scoreOutfit(o, ctx, prefModel) {
 const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 const mapValues = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fn(v)]));
 
-/* Decide whether a hoodie improves a base outfit by scoring the complete
-   outfit with and without each hoodie. Returns null if no acceptable version exists. */
-const HOODIE_MIN_GAIN = 1.5;       // overall points a hoodie must add to be worth layering
-const HOODIE_MAX_COLOUR_LOSS = 3;  // a hoodie may never noticeably weaken the colour harmony
-/* The hoodie is an optional layer of the SAME outfit. Score the complete
-   outfit without a hoodie and with each available hoodie, then keep the
-   stronger version. Returns null if no acceptable version exists. */
-function decideHoodie(base, hoodies, ctx, prefModel) {
+const HOODIE_MIN_GAIN = 1.5;       // overall points an outer layer must add to be worth wearing
+const HOODIE_MAX_COLOUR_LOSS = 3;  // a layer may never noticeably weaken the colour harmony
+const withLayer = (base, l) => l.category === 'jacket' ? { ...base, jacket: l } : { ...base, hoodie: l };
+/* The outer layer (hoodie or jacket) is optional. Score the complete outfit without a layer and with each
+   available one, then keep the stronger version. A hoodie hides the top; a jacket is always worn open, so the
+   top shows as the frame. Returns null if no acceptable version exists. */
+function decideLayer(base, layers, ctx, prefModel) {
   const baseScore = scoreOutfit(base, ctx, prefModel);
   const topDesc = `${lc(colorOf(base.top.color))} ${base.top.typeLabel.toLowerCase()}`;
   const bottomDesc = `${lc(colorOf(base.bottom.color))} ${base.bottom.typeLabel.toLowerCase()}`;
-  const blocked = ctx.weather === 'hot' ? "No hoodie: it's hot, so the extra layer isn't needed."
-    : ctx.occasion === 'smart' ? 'No hoodie: a hoodie would make a smart outfit look too casual.' : null;
-  if (!hoodies.length || blocked) {
+  const hot = ctx.feel === 'hot';
+  const usable = hot ? [] : layers.filter(l => !(l.category === 'hoodie' && ctx.occasion === 'smart'));
+  const blocked = hot ? "No outer layer: it's hot there, so an extra layer isn't needed."
+    : (layers.length && !usable.length) ? 'No outer layer: a hoodie would make a smart outfit look too casual.' : null;
+  if (!usable.length) {
     if (baseScore.rejected) return null;
-    const note = hoodies.length ? blocked
-      : (ctx.weather === 'cold' || ctx.weather === 'cool') ? "No hoodie: there isn't one in your closet, so consider another warm layer." : null;
-    return { outfit: base, score: baseScore, decision: { considered: hoodies.length, added: false, delta: null, note } };
+    const note = layers.length ? blocked
+      : (ctx.feel === 'cold' || ctx.feel === 'cool') ? "No outer layer: there isn't one in your closet, so consider a warm layer." : null;
+    return { outfit: base, score: baseScore, decision: { considered: layers.length, added: false, delta: null, note } };
   }
 
-  const options = hoodies.map(h => ({ hoodie: h, score: scoreOutfit({ ...base, hoodie: h }, ctx, prefModel) }));
+  const options = usable.map(l => ({ layer: l, score: scoreOutfit(withLayer(base, l), ctx, prefModel) }));
   const valid = options
     .filter(x => !x.score.rejected && (baseScore.rejected || x.score.colour >= baseScore.colour - HOODIE_MAX_COLOUR_LOSS))
-    .sort((a, b) => (b.score.rankScore - a.score.rankScore) || a.hoodie.id.localeCompare(b.hoodie.id));
+    .sort((a, b) => (b.score.rankScore - a.score.rankScore) || a.layer.id.localeCompare(b.layer.id));
   const best = valid[0] || null;
   if (baseScore.rejected && !best) return null;
   const delta = best && !baseScore.rejected ? round1(best.score.rankScore - baseScore.rankScore) : null;
   const evaluated = {
-    considered: hoodies.length,
+    considered: layers.length,
     withoutHoodie: baseScore.rejected ? null : { total: baseScore.total, colour: baseScore.colour },
-    options: options.map(x => ({ hoodieId: x.hoodie.id, total: x.score.total, colour: x.score.colour, rejected: x.score.rejected })),
+    options: options.map(x => ({ hoodieId: x.layer.id, layerKind: x.layer.category, total: x.score.total, colour: x.score.colour, rejected: x.score.rejected })),
   };
 
   if (best && (baseScore.rejected || delta > HOODIE_MIN_GAIN)) {
+    const L = best.layer;
     const colourGain = round1(best.score.colour - baseScore.colour);
     const why = [];
     if (colourGain >= 2) why.push(`it lifts the colour harmony from ${Math.round(baseScore.colour)} to ${Math.round(best.score.colour)}`);
-    if (colourRelation(best.hoodie.color, base.top.color).score >= 0.6) why.push(`it sits well over the ${topDesc}`);
-    if (colourRelation(best.hoodie.color, base.bottom.color).score >= 0.6) why.push(`it pairs well with the ${bottomDesc}`);
-    if (ctx.weather === 'cold' || ctx.weather === 'cool') why.push(`it adds warmth for ${ctx.weather} weather`);
-    return { outfit: { ...base, hoodie: best.hoodie }, score: best.score,
-      decision: { ...evaluated, added: true, hoodieId: best.hoodie.id, delta, colourGain,
-        note: `${best.hoodie.name} added: ${why.length ? why.join('; ') : 'the complete outfit is stronger with this layer'}.` } };
+    if (L.category === 'jacket' && colourRelation(L.color, base.top.color).score >= 0.6) why.push(`the ${topDesc} shows well under it`);
+    if (colourRelation(L.color, base.bottom.color).score >= 0.6) why.push(`it pairs well with the ${bottomDesc}`);
+    if (ctx.feel === 'cold' || ctx.feel === 'cool') why.push(`it adds warmth for a ${ctx.feel} place`);
+    return { outfit: withLayer(base, L), score: best.score,
+      decision: { ...evaluated, added: true, hoodieId: L.id, layerKind: L.category, delta, colourGain,
+        note: `${L.name} added: ${why.length ? why.join('; ') : 'the complete outfit is stronger with this layer'}.` } };
   }
 
   let note;
   if (!valid.length) {
     note = options.every(x => x.score.rejected)
-      ? `No hoodie: each of your hoodies would clash with the ${topDesc} and ${bottomDesc}.`
-      : 'No hoodie: each of your hoodies would weaken the colour balance of this outfit.';
-  } else if (ctx.weather === 'warm') note = "No hoodie: it's warm, so the outfit works better without a layer.";
-  else if (Math.abs(delta) <= HOODIE_MIN_GAIN) note = `No hoodie: the ${best.hoodie.name} works about as well either way, so the simpler outfit wins.`;
-  else note = `No hoodie: the outfit is stronger without a layer than with the ${best.hoodie.name}.`;
-  return { outfit: base, score: baseScore, decision: { ...evaluated, added: false, bestHoodieId: best ? best.hoodie.id : null, delta, note } };
+      ? `No outer layer: each of your jackets and hoodies would clash with the ${topDesc} and ${bottomDesc}.`
+      : 'No outer layer: each of your jackets and hoodies would weaken the colour balance of this outfit.';
+  } else if (ctx.feel === 'warm') note = "No outer layer: it's warm there, so the outfit works better without one.";
+  else if (Math.abs(delta) <= HOODIE_MIN_GAIN) note = `No outer layer: the ${best.layer.name} works about as well either way, so the simpler outfit wins.`;
+  else note = `No outer layer: the outfit is stronger without one than with the ${best.layer.name}.`;
+  return { outfit: base, score: baseScore, decision: { ...evaluated, added: false, bestHoodieId: best ? best.layer.id : null, delta, note } };
 }
 
+/* A belt is optional and only worn with pants or jeans, never under a hoodie. The best belt is added only
+   when it does not make the outfit worse (a belt that mismatches the shoes is simply left out). */
+function addBelt(r, belts, ctx) {
+  const o = r.outfit;
+  if (!belts.length || o.hoodie || !['pants', 'jeans'].includes(o.bottom.type)) return r;
+  let best = null;
+  for (const b of belts) {
+    const sc = scoreOutfit({ ...o, belt: b }, ctx, null);
+    if (sc.rejected) continue;
+    if (!best || sc.rankScore > best.score.rankScore || (sc.rankScore === best.score.rankScore && b.id < best.belt.id)) best = { belt: b, score: sc };
+  }
+  if (!best || best.score.rankScore < r.score.rankScore) return r;
+  return { ...r, outfit: { ...o, belt: best.belt }, score: best.score };
+}
 /* Rank every acceptable outfit for a context. Clashing outfits are rejected. */
 function rankOutfits(ctx) {
   // Laundry: items that need washing are never candidates (hard exclusion).
   const all = activeWardrobe().map(withTraits);
   const by = (c) => all.filter(i => i.category === c);
-  const tops = by('top'), bottoms = by('bottom'), shoes = by('shoes'), hoodies = by('hoodie');
+  const tops = by('top'), bottoms = by('bottom'), shoes = by('shoes');
+  const layers = by('hoodie').concat(by('jacket')), belts = by('belt');
   // A complete outfit needs exactly one top, one bottom and one pair of shoes.
   const missing = [!tops.length && 'top', !bottoms.length && 'bottom', !shoes.length && 'shoes'].filter(Boolean);
   if (missing.length) {
@@ -1511,14 +1641,15 @@ function rankOutfits(ctx) {
   let rejected = 0;
   const clashes = {};
   for (const t of tops) for (const b of bottoms) for (const s of shoes) {
-    const base = { top: t, bottom: b, shoes: s, hoodie: null };
-    const r = decideHoodie(base, hoodies, ctx, prefModel);
-    if (!r) {
+    const base = { top: t, bottom: b, shoes: s, hoodie: null, jacket: null, belt: null };
+    const r0 = decideLayer(base, layers, ctx, prefModel);
+    if (!r0) {
       rejected++;
       const c = scoreOutfit(base, ctx, prefModel).clash;
       if (c) clashes[c] = (clashes[c] || 0) + 1;
       continue;
     }
+    const r = addBelt(r0, belts, ctx);
     ranked.push({ key: outfitKey(r.outfit), ...r });
   }
   // Deterministic sort: score desc, then stable by key for ties.
@@ -1526,8 +1657,8 @@ function rankOutfits(ctx) {
   const topClashes = Object.entries(clashes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
   return { ranked, rejected, topClashes };
 }
-const outfitKey = (o) => ['top', 'bottom', 'shoes', 'hoodie'].map(r => o[r] ? o[r].id : '-').join('/');
-
+const outfitKey = (o) => ['top', 'bottom', 'shoes', 'hoodie'].map(r => o[r] ? o[r].id : '-').join('/')
+  + (o.jacket ? '/j:' + o.jacket.id : '') + (o.belt ? '/b:' + o.belt.id : '');
 /* Choose the next outfit from the ranked list, favouring variety:
    first pass skips any top+bottom pair already shown this session. */
 /* Rerolls stay within this many points of the best outfit (and never below
@@ -1550,7 +1681,7 @@ function nextFromSession(isReroll) {
   const current = s.current ? s.current.rec.key : null;
   if (pool.length <= 1) return { pick: null, level: 'only-one' };
   // Compare what is actually visible: a hoodie hides most of the top.
-  const upperOf = (r) => (r.outfit.hoodie || r.outfit.top).id;
+  const upperOf = (r) => (r.outfit.hoodie || r.outfit.jacket || r.outfit.top).id;
   const lookOf = (r) => upperOf(r) + '/' + r.outfit.bottom.id;
   const byKey = new Map(s.ranked.map(r => [r.key, r]));
   const shownLooks = new Set([...s.shown].map(k => byKey.get(k)).filter(Boolean).map(lookOf));
@@ -1583,10 +1714,10 @@ function explain(rec) {
 /* ---------------------------------------------------------------------
    6. Outfit tab: generate, reroll, feedback
    --------------------------------------------------------------------- */
-function contextKey() { return state.prefs.weather + '|' + state.prefs.occasion + '|' + state.wardrobe.length + '|' + dirtyItems().map(i => i.id).sort().join(','); }
+function contextKey() { const p = currentPlace(); return [p.key, p.feel, p.occasion].join('|') + '|' + state.wardrobe.length + '|' + dirtyItems().map(i => i.id).sort().join(','); }
 
 function generate(isReroll) {
-  const ctx = { weather: state.prefs.weather, occasion: state.prefs.occasion };
+  const ctx = placeContext();
   const fresh = !isReroll || !state.session;
   const ck = contextKey();
   // Re-rank when anything changed; a reroll keeps the "already shown" memory.
@@ -1612,7 +1743,8 @@ function generate(isReroll) {
     engineVersion: ENGINE_VERSION,
     createdAt: nowIso(),
     context: { ...ctx },
-    itemIds: { top: rec.outfit.top.id, bottom: rec.outfit.bottom.id, shoes: rec.outfit.shoes.id, hoodie: rec.outfit.hoodie ? rec.outfit.hoodie.id : null },
+    itemIds: { top: rec.outfit.top.id, bottom: rec.outfit.bottom.id, shoes: rec.outfit.shoes.id, hoodie: rec.outfit.hoodie ? rec.outfit.hoodie.id : null,
+      jacket: rec.outfit.jacket ? rec.outfit.jacket.id : null, belt: rec.outfit.belt ? rec.outfit.belt.id : null },
     snapshot: snapshotOutfit(rec.outfit),
     score: rec.score.total,
     colourScore: rec.score.colour,
@@ -1651,10 +1783,10 @@ function showExhausted(kind) {
   const n = (role) => clean.filter(i => TYPE_MAP[i.type].role === role).length;
   const pl = (k, one, many) => k + ' ' + (k === 1 ? one : many);
   const looks = s.eligible.length;
-  const ctxText = labelOf(WEATHER, state.prefs.weather) + ' · ' + labelOf(OCCASIONS, state.prefs.occasion);
+  const ctxText = ctxLabel(placeContext());
   $('#dlgTitle').textContent = kind === 'only-one' ? 'This is your only good outfit right now' : "You've seen every good outfit";
   const why = [
-    'Your clean closet has ' + pl(n('top'), 'top', 'tops') + ', ' + pl(n('bottom'), 'bottom', 'bottoms') + ', ' + pl(n('shoes'), 'pair of shoes', 'pairs of shoes') + ' and ' + pl(n('hoodie'), 'hoodie', 'hoodies') + '.',
+    'Your clean closet has ' + pl(n('top'), 'top', 'tops') + ', ' + pl(n('bottom'), 'bottom', 'bottoms') + ', ' + pl(n('shoes'), 'pair of shoes', 'pairs of shoes') + ', ' + pl(n('hoodie'), 'hoodie', 'hoodies') + ' and ' + pl(n('jacket'), 'jacket', 'jackets') + '.',
     dirty.length ? pl(dirty.length, 'item is', 'items are') + ' in the wash and left out.' : '',
     s.rejected ? pl(s.rejected, 'other combination was', 'other combinations were') + ' rejected because the colours clash.' : '',
     s.ranked.length > looks ? pl(s.ranked.length - looks, 'more scored', 'more scored') + ' too far below the best pick to suggest.' : '',
@@ -1662,7 +1794,7 @@ function showExhausted(kind) {
   $('#dlgBody').innerHTML = '<p>For <b>' + escapeHtml(ctxText) + '</b>, ' + (looks === 1 ? 'only 1 outfit passes' : looks + ' outfits pass') + ' the quality bar'
     + (kind === 'cycle' ? ", and you've now seen them all, so from here they'll repeat." : '.') + '</p>'
     + '<ul>' + why.map(t => '<li>' + escapeHtml(t) + '</li>').join('') + '</ul>'
-    + '<p>For more options, try a different weather or occasion, wash some items, or add versatile pieces (white, grey, navy, beige).</p>';
+    + '<p>For more options, try a different place, wash some items, or add versatile pieces (white, grey, navy, beige).</p>';
   $('#dialog').classList.remove('hidden');
   history.pushState({ overlay: true, tab: currentTab }, '');
 }
@@ -1680,7 +1812,7 @@ function snapshotItem(i) {
     colorIntensity: c.intensity, colorNeutrality: c.neutrality, colorRole: c.role, formality: i.formality, warmth: i.warmth,
     wearsBefore: i.wearsSinceWash ?? 0, washAfter: i.washAfter ?? null };
 }
-function snapshotOutfit(o) { return { top: snapshotItem(o.top), bottom: snapshotItem(o.bottom), shoes: snapshotItem(o.shoes), hoodie: snapshotItem(o.hoodie) }; }
+function snapshotOutfit(o) { return { top: snapshotItem(o.top), bottom: snapshotItem(o.bottom), shoes: snapshotItem(o.shoes), hoodie: snapshotItem(o.hoodie), jacket: snapshotItem(o.jacket), belt: snapshotItem(o.belt) }; }
 
 /* ---- Feedback events ----
    Every Good/Bad click appends a new immutable event. Changing your mind adds
@@ -1717,7 +1849,10 @@ function buildFeedbackEvent(label, rec, entry, previous, reasons) {
     reasons: label === 'bad' && reasons && reasons.length ? reasons : [],
     supersedesEventId: previous ? previous.eventId : null,
     context: {
-      weather: entry.context.weather,
+      place: entry.context.place ?? null,
+      placeLabel: entry.context.placeLabel ?? null,
+      feel: entry.context.feel ?? entry.context.weather ?? null,
+      weather: entry.context.weather ?? null,          // legacy field: records made before places existed
       occasion: entry.context.occasion,
       outfitGeneratedAt: entry.createdAt,
       rank: entry.rank,
@@ -1732,6 +1867,10 @@ function buildFeedbackEvent(label, rec, entry, previous, reasons) {
       hoodieIncluded: !!entry.snapshot.hoodie,
       top: entry.snapshot.top,
       hoodie: entry.snapshot.hoodie || null,
+      jacket: entry.snapshot.jacket || null,
+      belt: entry.snapshot.belt || null,
+      layer: entry.snapshot.hoodie ? 'hoodie' : entry.snapshot.jacket ? 'jacket' : null,
+      topHidden: !!entry.snapshot.hoodie,              // a hoodie hides the top; a jacket is always open
       bottom: entry.snapshot.bottom,
       shoes: entry.snapshot.shoes,
     },
@@ -1809,18 +1948,66 @@ function recordFeedback(label, reasons) {
 /* ---------------------------------------------------------------------
    7. Rendering
    --------------------------------------------------------------------- */
+/* "Where to?": one tap sets how the place feels and how smart it is. */
+function renderPlaces() {
+  const el = $('#placeSeg'); if (!el) return;
+  const cur = currentPlace();
+  el.innerHTML = allPlaces().map(p => `<button type="button" data-place="${escapeHtml(p.key)}" aria-pressed="${p.key === cur.key}">${escapeHtml(p.label)}</button>`).join('')
+    + '<button type="button" class="add-place" data-addplace aria-label="Add a place">+ Place</button>';
+  $('#placeHint').textContent = `${labelOf(FEELS, cur.feel)} there · ${labelOf(OCCASIONS, cur.occasion)}`;
+}
 function renderSegs() {
-  const mk = (el, list, key) => {
-    el.innerHTML = list.map(x => `<button type="button" data-k="${x.key}" aria-pressed="${state.prefs[key] === x.key}">${x.label}</button>`).join('');
+  const el = $('#placeSeg');
+  if (el && !el.dataset.bound) {
+    el.dataset.bound = '1';
     el.onclick = (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      state.prefs[key] = b.dataset.k; savePrefs(); renderSegs();
+      if (e.target.closest('[data-addplace]')) return openPlaceDialog();
+      const b = e.target.closest('[data-place]'); if (!b) return;
+      state.prefs.place = b.dataset.place; savePrefs(); renderSegs();
     };
-  };
-  mk($('#weatherSeg'), WEATHER, 'weather');
-  mk($('#occasionSeg'), OCCASIONS, 'occasion');
+  }
+  renderPlaces();
   updateDecideButton();
   renderStatus();
+}
+
+/* ---- Add / manage places (centred dialog) ---- */
+let draftPlace = { feel: 'mild', occasion: 'casual' };
+const placeDialogOpen = () => !$('#placeDialog').classList.contains('hidden');
+function renderPlaceDialog() {
+  const chips = (list, key) => list.map(x => `<button type="button" data-pk="${key}" data-v="${x.key}" aria-pressed="${draftPlace[key] === x.key}">${x.label}</button>`).join('');
+  $('#pFeel').innerHTML = chips(FEELS, 'feel');
+  $('#pOcc').innerHTML = chips(OCCASIONS, 'occasion');
+  const mine = state.prefs.places || [];
+  $('#pList').innerHTML = mine.length ? '<p class="label" style="margin-top:20px">Your places</p>' + mine.map(p =>
+    `<div class="place-row"><span class="grow">${escapeHtml(p.label)} <span class="muted small">· ${labelOf(FEELS, p.feel)}, ${labelOf(OCCASIONS, p.occasion)}</span></span><button class="btn sm danger" type="button" data-pdel="${escapeHtml(p.key)}">Delete</button></div>`).join('') : '';
+}
+function openPlaceDialog() {
+  draftPlace = { feel: 'mild', occasion: 'casual' };
+  $('#pName').value = ''; $('#pName').setAttribute('aria-invalid', 'false');
+  renderPlaceDialog();
+  $('#placeDialog').classList.remove('hidden');
+  history.pushState({ overlay: true, tab: currentTab }, '');
+  setTimeout(() => $('#pName').focus(), 60);
+}
+function closePlaceDialog(fromPop) {
+  if (!placeDialogOpen()) return;
+  $('#placeDialog').classList.add('hidden');
+  if (!fromPop && history.state && history.state.overlay) history.back();
+}
+function savePlace() {
+  const name = $('#pName').value.trim().slice(0, 24);
+  if (!name) { $('#pName').setAttribute('aria-invalid', 'true'); $('#pName').focus(); return; }
+  const key = 'p_' + Date.now().toString(36);
+  state.prefs.places = [...(state.prefs.places || []), { key, label: name, feel: draftPlace.feel, occasion: draftPlace.occasion }];
+  state.prefs.place = key;
+  savePrefs();
+  closePlaceDialog(); renderSegs(); toast(`Added “${name}”`);
+}
+function removePlace(key) {
+  state.prefs.places = (state.prefs.places || []).filter(p => p.key !== key);
+  if (state.prefs.place === key) state.prefs.place = 'college';
+  savePrefs(); renderPlaceDialog(); renderSegs();
 }
 
 function wearInfo(item) {
@@ -1879,7 +2066,7 @@ function renderStatus() {
   const el = $('#statusStrip'); if (!el) return;
   const n = state.wardrobe.length, dirty = dirtyItems().length;
   el.classList.toggle('hidden', !n);
-  el.innerHTML = `<button class="sschip" data-ss="ctx" type="button"><span class="dot"></span>${labelOf(WEATHER, state.prefs.weather)} · ${labelOf(OCCASIONS, state.prefs.occasion)}</button>`
+  el.innerHTML = `<button class="sschip" data-ss="ctx" type="button"><span class="dot"></span>${escapeHtml(ctxLabel(placeContext()))}</button>`
     + (dirty ? `<button class="sschip warn" data-ss="wash" type="button"><span class="dot"></span>${dirty} in the wash</button>` : '')
     + `<span class="sschip static">${n - dirty} clean</span>`;
   const b = $('#washBadge'); if (b) { b.textContent = dirty; b.classList.toggle('hidden', !dirty); }
@@ -1953,7 +2140,7 @@ function renderOutfit() {
     <div class="hero-head">
       <div class="score-ring" style="--p:${anim ? 0 : score};--rc:${v.color}" data-p="${score}"><b>${score}</b></div>
       <div class="grow"><div class="verdict-big" style="color:${v.color}">${v.label} outfit</div>
-        <span class="chip">${labelOf(WEATHER, entry.context.weather)} · ${labelOf(OCCASIONS, entry.context.occasion)}</span></div>
+        <span class="chip">${escapeHtml(ctxLabel(entry.context))}</span></div>
     </div>
     <div class="hero-pad">
       ${limited ? `<div class="banner">Your options are limited today: the strongest combination in your closet is only ${bestTier.label.toLowerCase()}. A versatile colour such as white, grey, navy or beige would open up better outfits.</div>` : ''}
@@ -1961,9 +2148,11 @@ function renderOutfit() {
     </div>
     <div class="stack" id="stack">
       ${blockHtml('hoodie', 'Hoodie layer', o.hoodie, 0)}
-      ${blockHtml('top', 'Top', o.top, 1)}
+      ${blockHtml('jacket', 'Jacket, worn open', o.jacket, 0)}
+      ${o.hoodie ? blockHtml('top hiddenunder', 'Under the hoodie, not visible', o.top, 1) : blockHtml('top', o.jacket ? 'Top, shows under the jacket' : 'Top', o.top, 1)}
       ${blockHtml('bottom', 'Bottom', o.bottom, 2)}
-      ${blockHtml('shoes', 'Shoes', o.shoes, 3)}
+      ${blockHtml('belt', 'Belt', o.belt, 3)}
+      ${blockHtml('shoes', 'Shoes', o.shoes, 4)}
       <div class="sw-layer sw-good">Good ✓</div><div class="sw-layer sw-bad">Bad ✕</div>
       ${rated ? `<div class="stamp ${rated}">${rated === 'good' ? 'Good ✓' : 'Bad'}</div>` : ''}
     </div>
@@ -2033,7 +2222,7 @@ function renderNoGoodOutfit(rejected, clashes) {
     <button class="btn primary" id="btnGoWardrobe">Go to My Closet</button></div>`;
   bindEmpty();
 }
-const NEEDS_TEXT = 'A complete outfit needs a T-shirt or Shirt, Pants or Jeans, and Shoes. Hoodies are optional.';
+const NEEDS_TEXT = 'A complete outfit needs a T-shirt, Polo or Shirt, Pants or Jeans, and Shoes. Hoodies, jackets and belts are optional.';
 const MISSING_TEXT = { top: 'a main top (T-shirt or Shirt)', bottom: 'a bottom (Pants or Jeans)', shoes: 'a pair of Shoes' };
 const joinList = (list) => list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0];
 function emptyWardrobeHtml() {
@@ -2341,13 +2530,13 @@ function renderHistory() {
   $('#recentCard').classList.toggle('hidden', !list.length);
   $('#historyList').innerHTML = list.map(h => {
     const sn = h.snapshot || {};
-    const parts = ['top', 'hoodie', 'bottom', 'shoes'].map(r => sn[r]).filter(Boolean);
+    const parts = ['hoodie', 'jacket', 'top', 'bottom', 'belt', 'shoes'].map(r => sn[r]).filter(Boolean);
     const d = new Date(h.createdAt);
     const badge = h.rating === 'good' ? '<span class="chip" style="color:var(--good)">Good</span>'
       : h.rating === 'bad' ? '<span class="chip" style="color:var(--bad)">Bad</span>' : '<span class="chip">Not rated</span>';
     return `<li><div class="dots">${parts.map(p => `<span class="swatch" style="background:${p.colorHex}"></span>`).join('')}</div>
       <div class="grow small"><div>${parts.map(p => escapeHtml(p.name)).join(' · ')}</div>
-      <div class="muted">${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${labelOf(WEATHER, h.context.weather)} · ${labelOf(OCCASIONS, h.context.occasion)}</div></div>${badge}</li>`;
+      <div class="muted">${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${escapeHtml(ctxLabel(h.context))}</div></div>${badge}</li>`;
   }).join('');
 }
 
@@ -2423,8 +2612,8 @@ const TAB_ORDER = ['wardrobe', 'today', 'data'];
 function switchTab(name, fromPop) {
   const prevTab = currentTab;
   const st = history.state || {};
-  const hadOverlay = !$('#colourSheet').classList.contains('hidden') || !$('#dialog').classList.contains('hidden') || badDialogOpen();
-  closeColourSheet(true); closeDialog(true); closeBadDialog(true);
+  const hadOverlay = !$('#colourSheet').classList.contains('hidden') || !$('#dialog').classList.contains('hidden') || badDialogOpen() || placeDialogOpen();
+  closeColourSheet(true); closeDialog(true); closeBadDialog(true); closePlaceDialog(true);
   if (!fromPop) {
     if (baseTab === null) { baseTab = name; history.replaceState({ tab: name, base: true }, ''); }
     else if (hadOverlay && st.overlay) history.replaceState({ tab: name }, '');
@@ -2495,18 +2684,18 @@ function feedbackToCsvRow(f, latestIds) {
     event_id: f.eventId, outfit_id: f.outfitId, timestamp: f.timestamp, label: f.label, bad_reasons: f.reasons || [],
     is_current_label: latestIds.has(f.eventId), supersedes_event_id: f.supersedesEventId,
     schema_version: f.schemaVersion, engine_version: f.engineVersion, legacy_record: !!f.legacy,
-    weather: c.weather, occasion: c.occasion, rank: c.rank ?? f.rank, candidates: c.candidates ?? f.candidates, reroll_index: c.rerollIndex ?? f.rerollIndex,
+    place: c.placeLabel || c.place, feel: c.feel ?? c.weather, weather: c.weather, occasion: c.occasion, rank: c.rank ?? f.rank, candidates: c.candidates ?? f.candidates, reroll_index: c.rerollIndex ?? f.rerollIndex,
     overall_score: r.overallScore, tier: r.tier, colour_score: r.colourScore, colour_tier: r.colourTier,
     ...Object.fromEntries(CSV_COMPONENTS.map(k => [k + '_points', compPts(k)])),
     formality_adjustment: r.contextAdjustments ? r.contextAdjustments.formality : bd.formality,
-    weather_adjustment: r.contextAdjustments ? r.contextAdjustments.weather : bd.weather,
+    warmth_adjustment: r.contextAdjustments ? (r.contextAdjustments.warmth ?? r.contextAdjustments.weather) : bd.weather,
     saturation_verdict: r.saturation && r.saturation.verdict, loud_colours: r.saturation && r.saturation.loudColours, focal_colour: r.saturation && r.saturation.focalColour,
     temperature_verdict: r.temperature && r.temperature.verdict, warm_colours: r.temperature && r.temperature.warm, cool_colours: r.temperature && r.temperature.cool,
     upper_bottom_lightness_gap: r.contrast && r.contrast.upperBottomLightnessGap,
     colour_relationships: rels,
     hoodie_included: !!o.hoodieIncluded || !!o.hoodie, hoodie_improved_outfit: !!h.improvedOutfit, hoodie_score_delta: h.scoreDelta, hoodie_colour_gain: h.colourGain, hoodies_considered: h.hoodiesConsidered, hoodie_decision: h.note,
   };
-  for (const role of ['top', 'hoodie', 'bottom', 'shoes']) {
+  for (const role of ['top', 'hoodie', 'jacket', 'bottom', 'belt', 'shoes']) {
     const item = o[role];
     for (const [col, key] of CSV_ITEM_FIELDS) row[`${role}_${col}`] = item ? item[key] : '';
   }
@@ -2595,7 +2784,7 @@ function importBackup(file) {
         if (!saved) throw new Error('Could not keep a safety copy of the current data, so nothing was changed. Download a backup first.');
       }
       state.wardrobe = wardrobe; state.history = history; state.feedback = feedback; state.wears = wears;
-      if (data.prefs && typeof data.prefs === 'object') state.prefs = { ...state.prefs, ...data.prefs };
+      if (data.prefs && typeof data.prefs === 'object') mergePrefs(data.prefs); else normalisePrefs();
       if (!(saveWardrobe() && saveHistory() && saveFeedback() && saveWears() && savePrefs())) throw new Error('Saving failed part-way. Your previous data is kept under a safety copy.');
       Store.write(KEYS.meta, { schemaVersion: SCHEMA_VERSION, importedAt: nowIso(), importedFromSchema: ver, showLaundryNotice: !!migrated.laundryDefaultsApplied && wardrobe.length > 0 });
       state.session = null;
@@ -2693,17 +2882,32 @@ function init() {
     const m = { mixH: 'h', mixL: 'l', mixS: 's' }[e.target.id];
     if (m) { mix[m] = +e.target.value; updateMix(); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeColourSheet(); closeDialog(); closeBadDialog(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeColourSheet(); closeDialog(); closeBadDialog(); closePlaceDialog(); } });
   window.addEventListener('popstate', (e) => {
     if (!$('#updateDialog').classList.contains('hidden')) { history.pushState({ overlay: true, tab: currentTab }, ''); return; }
     if (!$('#colourSheet').classList.contains('hidden')) return closeColourSheet(true);
     if (!$('#dialog').classList.contains('hidden')) return closeDialog(true);
     if (badDialogOpen()) return closeBadDialog(true);
+    if (placeDialogOpen()) return closePlaceDialog(true);
     const t = (e.state && e.state.tab) || baseTab;
     if (t && t !== currentTab) switchTab(t, true);
   });
   $('#dialog').addEventListener('click', (e) => { if (e.target.closest('[data-dclose]')) closeDialog(); });
   $('#dlgCloset').onclick = () => switchTab('wardrobe');
+  $('#placeDialog').addEventListener('click', (e) => {
+    if (e.target.closest('[data-pclose]')) return closePlaceDialog();
+    if (e.target.closest('#btnPlaceSave')) return savePlace();
+    const c = e.target.closest('[data-pk]'); if (c) { draftPlace[c.dataset.pk] = c.dataset.v; renderPlaceDialog(); return; }
+    const d = e.target.closest('[data-pdel]');
+    if (d) {
+      if (d.dataset.armed !== '1') {
+        d.dataset.armed = '1'; d.textContent = 'Tap to confirm'; d.classList.add('armed');
+        setTimeout(() => { if (d.isConnected) { d.dataset.armed = ''; d.textContent = 'Delete'; d.classList.remove('armed'); } }, 4000);
+      } else removePlace(d.dataset.pdel);
+    }
+  });
+  $('#pName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); savePlace(); } });
+  $('#pName').addEventListener('input', (e) => e.target.setAttribute('aria-invalid', 'false'));
   $('#reasonChips').addEventListener('click', (e) => {
     const b = e.target.closest('[data-reason]'); if (!b) return;
     const k = b.dataset.reason, on = !pendingBad.includes(k);

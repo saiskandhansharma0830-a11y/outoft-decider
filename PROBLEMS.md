@@ -7,7 +7,7 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 | 1 | Can't tell which item the app means (several "black shirts") | ⬜ |
 | 2 | Back gesture/button closes the installed app | ✅ Done (check on phone) |
 | 3 | No dark mode | ✅ Done (check on phone) |
-| 4 | People dress for where they're going, not the weather where they are | ⬜ |
+| 4 | People dress for where they're going, not the weather where they are | ✅ Built: "Where to?" places, one feel each (check on phone) |
 | 5 | Colour-tone-wise recommendations (friend's idea) | ⬜ |
 | 6 | "Start over" should become "Reroll"; no separate Reroll button | ✅ Done (check on phone) |
 | 7 | No undo after an accidental reroll | ✅ Done (check on phone) |
@@ -16,6 +16,7 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 | 10 | Colour theory needs more rules and more accuracy | ⬜ |
 | 11 | Once you know a few combos that work, why keep opening the app? (retention) | ⬜ |
 | 12 | 🔥 **HIGH PRIORITY:** the UI feels static, basic and passive, like running a presentation | ✅ Built (check on phone) |
+| 13 | Layers, belts and visibility: polo, jacket/overcoat, belt; a hoodie hides the top, a jacket is always open | ✅ Built (check on phone) |
 
 ---
 
@@ -58,6 +59,17 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 ### 10. Tighter colour theory
 **Problem:** Some colour judgements are inaccurate or too lenient.
 **Fixed looks like:** More rules (undertone matching, value contrast, how many accents, pattern and colour, and so on), checked against real outfits you mark as wrong. Collecting examples of bad picks will guide this.
+
+### 13. Layers, belts and what is actually visible
+**Decided with you:**
+- New clothing types: **Polo**, **Jacket / Overcoat** (one type) and **Belt**.
+- **Weather is gone.** The app asks "Where to?". Each place has one feel (hot to cold) and one occasion. You can add your own places. A second feel per place ("cold office, hot commute") is left for later.
+- **A hoodie hides the top** completely, so the top gets no colour opinion (it still counts as worn, and the card shows it dimmed as "not visible").
+- **A jacket is always worn open**, whatever the temperature. The top under it is the **frame** at chest and face level and gets full scrutiny against the jacket, bottom and shoes. A small area is never treated as a small effect.
+- One outer layer at a time: a hoodie or a jacket, never both.
+- **Belt:** only with pants or jeans, never under a hoodie, and it has to match the shoes. A mismatched belt is left out.
+- Hot places get no outer layer. A smart occasion never gets a hoodie.
+**Compatibility:** outfits without a jacket, hoodie or belt score exactly as before (checked on 6,000 outfits). Old records keep their weather and occasion and still display. New records store the place, its feel, the layer and the belt.
 
 ### 12. 🔥 HIGH PRIORITY: the UI is static, basic and passive
 **Problem:** The app feels like a slide deck. Switching sections is a hard cut to a new "slide", and screens are flat and quiet. Small but important information (what's in the wash, wears left, today's plan, the current outfit's verdict) is easy to miss because nothing draws attention to it or stays in view while you scroll.
