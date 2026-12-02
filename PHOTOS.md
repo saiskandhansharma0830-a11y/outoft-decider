@@ -1,6 +1,6 @@
 # Photos: the plan, in plain words
 
-**Status: Steps 1, 2, 3 and 4 of 5 are built. You can add an item with a photo, and the photo now shows in the closet, on the outfit card and in recent outfits. Backups now include photos. Next: tidy-up (Step 5).** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
+**Status: all 5 steps are built. You can add an item with a photo, the photo shows in the closet, on the outfit card and in recent outfits, backups include photos, and the tidy-up step (private mode, storage full, speed, tips, leftover photos) is done. What is left is your hand-run phone checklist at the bottom of "Step 5: what was built".** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
 
 Part of problem **#1** in [PROBLEMS.md](PROBLEMS.md): "I can't tell which of my black shirts the app means."
 
@@ -129,7 +129,7 @@ For each step I will tell you **what we're doing and why before I start**, and *
   *What you can try:* see your real shirts on the outfit card.
 - [x] **Step 4: backups. DONE.** Photos inside the backup file; safe import.
   *What you can try:* download a backup, clear everything, import it, and see your photos come back.
-- [ ] **Step 5: tidy-up.** Handle "storage full" and "private mode", speed, and a final check on a real phone.
+- [x] **Step 5: tidy-up. DONE.** Handle "storage full" and "private mode", speed, the two one-time tips, quiet clean-up of leftover photos, and a final checklist for a real phone.
 
 **Checking on a real phone:** the tests and my screen previews can't be a real phone, so the final step always includes a short checklist for you to try on yours: take a photo, add 5 items, turn on airplane mode, and restore a backup.
 
@@ -178,6 +178,31 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - Old backups (no photos part) still import exactly as before.
 - **Share backup sends a .txt copy.** Found on the real phone: Chrome on Android refuses to share .json files ("Permission denied") but shares .txt. So Share backup now shares the same content as a .txt, Import backup accepts .txt as well as .json, and if sharing ever fails the backup is downloaded instead.
 - Tested on the laptop **and on the real phone over USB**: a full wipe-and-restore round trip, a damaged photo, an older backup, a different closet, a file that is not a backup, a backup from a newer app, Download backup (file checked: 3 photos inside), and Share backup (the request is accepted). Remember to check by eye that the share sheet appears when you tap Share backup.
+
+---
+## Step 5: what was built
+
+- **Private mode:** some browsers (private tabs) cannot store photos. The app now asks once, at start, "can I keep photos here?". If not, **every** photo control hides (Take photo, gallery, the "add a photo" buttons in the big viewer, both tips) and a small line says photos aren't available. Everything else, including adding items by colour, works exactly as before.
+- **Storage full:** the item is still saved, just without the photo, and a message says why ("Saved without the photo: your phone storage is full."). New: My Data also warns when the app's storage is **more than 80% full** ("make a backup and delete a few photos").
+- **One-time tip "Just the clothes, please."** shows under the Take photo button the first time: one item per photo, in daylight, on a plain background. It disappears when you tap Got it or take your first photo, and never comes back. (It is remembered in the saved settings under `meta.tips`.)
+- **One-time hint for the clothes you already added:** a small banner on My Closet, "add photos so you can tell your clothes apart", shown once, only if photos work, you have items, and **none has a photo yet**. Got it hides it for good, and so does adding any photo.
+- **Quiet tidy-up of leftover photos.** About 4 seconds after the app opens it deletes photos whose item no longer exists (for example if the app closed halfway through adding something). It has three safety rules: it never runs if the closet is empty, never runs if any saved item could not be read, and never touches a photo saved in the last 10 minutes.
+- **Speed.** Tested with 100 items that each have a photo (about 32 KB each, 3 MB in total). Opening the closet takes under 0.1 s on the laptop. Photos now load **just before they scroll into view**, so on the real phone only the 2 visible ones loaded at first and all 100 loaded fine while scrolling. (A first version made 37 of 100 photos break while scrolling, because their temporary addresses expired before they were needed. The speed test caught it; it is fixed and re-tested on the phone.)
+- Tests: `node tests/photos.test.js` is now 69 checks (including "tidy-up spares brand-new photos").
+
+### Your phone checklist (you do this by hand, about 5 minutes)
+
+Use the real app (the GitHub Pages address), not the test copy. Tick each line.
+
+- [ ] Open the app. On My Closet, tap **Take photo**: the **camera** opens straight away (not just your gallery).
+- [ ] The tip **"Just the clothes, please."** is visible. Take a photo of one shirt: the tip disappears and a colour is suggested.
+- [ ] Tap the type (for example T-shirt) and **Add**: the item appears with its photo, with no typing.
+- [ ] Add 4 more items in a row: the type button should still be selected from last time.
+- [ ] Tap Decide: the outfit card shows your real photos.
+- [ ] Turn on **airplane mode**, close the app and open it again from the home screen: it still opens and the photos still show. Turn airplane mode off.
+- [ ] My Data, **Share backup**: the phone's **share sheet appears** (this is the one thing I could not see from my side). Save it to Files or Drive.
+- [ ] My Data, Reset everything, then **Import backup** with that file: your items **and photos** come back.
+- [ ] Optional: in a **private tab** open the app address: you should see "Photos aren't available in this browser mode" and everything else works.
 
 ---
 

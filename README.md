@@ -3,7 +3,12 @@
 > **Read this first: what changed since the original v0 write-up.** The sections further down describe v0 in detail and are still mostly accurate; this block overrides them where they differ.
 >
 > - **Now an installable phone app (PWA).** Files: `index.html` (all app logic), `manifest.webmanifest`, `sw.js` (offline cache; bump `CACHE_VERSION` whenever any cached file changes), `icons/` (generated PNGs). It must be served over HTTPS (or `localhost`) to install; opening `index.html` as a plain file still works but cannot be installed or work offline.
-> - **Schema is now v4, engine `rules-5.0`.** Laundry added (see below). Older data upgrades automatically (`MIGRATIONS[3]`). New localStorage key `outfitDecider.wears` (append-only laundry log).
+> - **Current versions: schema v6, engine `rules-7.0`.** Older data upgrades automatically (`MIGRATIONS`). Keys: `outfitDecider.wardrobe / history / feedback / prefs / meta / wears`. `meta.tips` remembers which one-time tips were shown.
+> - **Item photos (done, see `PHOTOS.md`).** `photos.js` is a separate plain script (`window.Photos`, also usable from Node) that shrinks a photo (about 640 px, 30-60 KB), saves it in IndexedDB (database `outfitDecider.photos`, one record per item id), reads a colour from it, and handles backups (photos travel inside the backup file) and tidy-up. Items carry `photo: null | {v, w, h, hex}`. Photos show in the closet, on the outfit card and in recent outfits. Where the browser cannot store photos (some private modes) every photo control hides and the app works colour-only.
+> - **"Where to?" places replaced weather.** The decide card asks where you are going (College, Office, Gym, Night out, ...; you can add places), not what the weather is. Extra types: Polo, Jacket / over coat, Belt; a hoodie hides the top under it, a jacket (always open) shows it partly; belts follow the shoes.
+> - **Share backup shares a .txt.** Chrome on Android refuses to share .json but shares .txt; the content is identical and Import backup accepts both.
+> - **Tests (run from the project folder):** `node tests/photos.test.js` (69 checks: shrinking, colour reading, storage, backups, tidy-up), `node tests/sw.test.js` (9: service worker), `node tests/colour-reference.js` (43 reference outfits). `tests/layout-probe.js` is pasted into a page to check the bottom bars do not overlap.
+> - **Testing on a real phone over USB:** see `tools/README.md` (`tools/phone.js` only talks to `localhost:8765`).
 > - **Laundry system.** Every item has `washAfter` (1–30 wears, or `null` = never tracked), `wearsSinceWash`, `lastWornAt`, `lastWashedAt`. The Decide card has **I wore this** (once per outfit, with Undo). An item is *dirty* when `wearsSinceWash >= washAfter` and is a hard exclusion in `rankOutfits` (`activeWardrobe()`). Closet shows an "In the wash" group with **Mark washed / Wash all / To wash**, and a limit selector per item. If nothing clean is left for a category, Decide lists the dirty items with inline **Mark washed** buttons. Every wear/undo/wash/send-to-wash is a `laundry_event` in the wear log (included in backups). Feedback/history snapshots carry `wearsBefore` and `washAfter`.
 > - **Colours are no longer limited to 18 names.** 45 curated shades (grouped in the picker) plus a **custom colour** picker. An item's `color` is either a preset id (`"sage"`) or a custom hex (`"#7a8b6c"`), so no data migration was needed. The 18 original colours keep their hand-authored engine values (verified: 1,704 reference scores unchanged); the 27 new presets and every custom colour get their attributes from `deriveAttrs(hex)` (OKLab/OKLCH based; hue mapped to the red-yellow-blue wheel). Custom colours are named after the nearest preset in the same family. Engine special cases now use derived flags (`isBlack`, `isDenim`, "same shade" = OKLab distance < 0.04) instead of colour names.
 > - **Colour theory is `rules-7.0`.** Besides the six weighted components there are pair rules (brown + black, double denim, tone, undertone) and outfit rules (`styleRules`: no neutral anchor, small accent shoes, smart contrast). **After any change to the colour rules run `node tests/colour-reference.js`**: it loads `index.html` and checks 43 reference outfits against the tier a stylist would expect (`--show` prints every score).
@@ -56,9 +61,16 @@ node --check "$env:TEMP\od.js"
 
 ```
 mahFIT/
-  index.html   <- the entire app (HTML + CSS + JS), ~1,640 lines
-  README.md    <- this file
+  index.html            <- the app (HTML + CSS + JS)
+  photos.js             <- photo engine (shrink, save, colour, backup, tidy-up)
+  sw.js                 <- service worker (offline cache; bump CACHE_VERSION when a cached file changes)
+  manifest.webmanifest, icons/   <- installable app
+  photos-lab.html       <- test page for the photo engine
+  tests/                <- node tests (photos, service worker, colour reference) and layout probe
+  tools/                <- USB phone-testing helper (phone.js) and instructions
+  PHOTOS.md, PROBLEMS.md, README.md
 ```
+(The text below describes the original single-file v0; its line numbers are out of date.)
 
 `index.html` order: `<style>` (design tokens, components) → markup (header, three sections) → one `<script>` block, organised in numbered sections:
 

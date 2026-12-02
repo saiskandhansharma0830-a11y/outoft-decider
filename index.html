@@ -443,6 +443,8 @@ body.sheet-open { overflow: hidden; }
 .photo-preview img { width: 76px; height: 76px; object-fit: cover; border-radius: 12px; box-shadow: 0 0 0 1px var(--edge); flex: none; }
 .photo-preview img:not([src]) { display: none; }
 .photo-note { margin: 0; font-size: .9375rem; }
+.photo-tip { margin: 8px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--fill); font-size: .9375rem; }
+.photo-tip b { display: block; }
 .cand-row { display: flex; gap: 10px; margin-top: 8px; }
 .cand { width: 44px; height: 44px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px var(--edge); cursor: pointer; }
 .cand[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
@@ -576,6 +578,7 @@ img[data-ph]:not([src]) { display: none; }
             <label class="gallery-link" for="fPhoto">or choose from gallery</label>
             <input type="file" id="fPhoto" class="photo-file" accept="image/*">
           </span>
+          <p id="photoTip" class="photo-tip hidden"><b>Just the clothes, please.</b>One item per photo, in daylight, on a plain background (a bed or the floor works). <button class="link-btn" id="btnPhotoTipOk" type="button" style="min-height:0;padding:0">Got it</button></p>
           <p id="photoOff" class="small muted hidden">Photos aren't available in this browser mode. You can still pick a colour below.</p>
           <div id="photoPreview" class="photo-preview hidden">
             <img id="photoImg" alt="Your photo">
@@ -612,6 +615,7 @@ img[data-ph]:not([src]) { display: none; }
         <button type="submit" class="btn primary block">Add item</button>
       </form>
     </div>
+<div class="banner hidden" id="photoHint">Tip: add photos so you can tell your clothes apart. Tap the round picture on any item below to add one. <button class="link-btn" id="btnPhotoHintOk" type="button" style="min-height:0;padding:0">Got it</button></div>
 <div class="banner hidden" id="laundryNotice">I gave your existing clothes a suggested "wears before wash" (T-shirt 1, Shirt 2, Pants 4, Jeans 5, Hoodie 6, Shoes not tracked). Change any of them below. <button class="link-btn" id="btnDismissLaundry" type="button" style="min-height:0;padding:0">Got it</button></div>
     <div class="card">
       <div id="wardrobeList"></div>
@@ -1232,6 +1236,7 @@ function loadState() {
   runMigrations();
   const w = Store.read(KEYS.wardrobe, []);
   state.wardrobe = Array.isArray(w) ? w.map(sanitizeItem).filter(Boolean) : [];
+  state.droppedItems = Array.isArray(w) ? w.length - state.wardrobe.length : 0;      // unreadable items: the photo tidy-up must not run if any
   const h = Store.read(KEYS.history, []);
   state.history = Array.isArray(h) ? h : [];
   const f = Store.read(KEYS.feedback, []);
@@ -2626,6 +2631,34 @@ function clearPendingPhoto() {
   $('#photoNear').innerHTML = '';
   $('#photoNote').textContent = '';
 }
+/* One-time tips: each is remembered in the saved settings ("meta.tips") so it shows once and never nags. */
+const tipSeen = (name) => !!(((Store.read(KEYS.meta, {}) || {}).tips || {})[name]);
+function markTip(name) {
+  const m = Store.read(KEYS.meta, {}) || {};
+  if ((m.tips || {})[name]) return;
+  Store.write(KEYS.meta, { ...m, tips: { ...(m.tips || {}), [name]: true } });
+}
+/* Can this browser keep photos? null until we know. In some private modes it cannot: then every photo control hides
+   and the app works exactly as before (colour only). */
+let photosOk = null;
+function syncPhotoUi() {
+  const apply = (ok) => {
+    photosOk = !!ok;
+    $('#photoBtnWrap').classList.toggle('hidden', !photosOk);
+    $('#photoOff').classList.toggle('hidden', photosOk);
+    $('#vActions').style.display = photosOk ? '' : 'none';
+    $('#photoTip').classList.toggle('hidden', !(photosOk && !tipSeen('photoTip')));
+    renderPhotoHint();
+  };
+  if (window.Photos) return Photos.ready().then(apply, () => apply(false));
+  apply(false); return Promise.resolve();
+}
+/* The "add photos to what you already own" hint: once, only if photos work, there are items, and none has a photo yet. */
+function renderPhotoHint() {
+  const any = state.wardrobe.some(i => i.photo);
+  if (any) markTip('photoHint');                          // they found photos by themselves: no hint needed
+  $('#photoHint').classList.toggle('hidden', !(photosOk && state.wardrobe.length && !any && !tipSeen('photoHint')));
+}
 /* A photo was taken or chosen: shrink it, read its colour, and suggest that colour. The person can always change it. */
 async function onPhotoPicked(file) {
   clearPendingPhoto();
@@ -2635,6 +2668,7 @@ async function onPhotoPicked(file) {
   const r = await Photos.process(file);
   if (!r.ok) { note.textContent = PHOTO_REASONS[r.reason] || PHOTO_REASONS.error; return; }
   pendingPhoto = r;
+  markTip('photoTip'); $('#photoTip').classList.add('hidden');   // they have taken one: the tip did its job
   pendingPhotoUrl = URL.createObjectURL(r.thumb);
   $('#photoImg').src = pendingPhotoUrl;
   const keys = [...new Set((r.candidates || []).map(snapToPreset).filter(Boolean))];
@@ -2657,15 +2691,38 @@ let lastSwipeAt = 0;          // so a swipe on the outfit card is not also treat
 let viewerId = null;          // the item currently shown in the photo viewer
 /* An empty <img> for an item's photo. The item's colour shows underneath until the picture has loaded. */
 function phImg(id, cls, kind) {
-  return `<img data-ph="${escapeHtml(id)}" data-kind="${kind || 'thumb'}"${cls ? ` class="${cls}"` : ''} alt="" draggable="false">`;
+  return `<img data-ph="${escapeHtml(id)}" data-kind="${kind || 'thumb'}"${cls ? ` class="${cls}"` : ''} alt="" draggable="false" decoding="async">`;
 }
-/* Fill every empty photo <img> under "root" from photo storage. A missing photo just leaves the colour showing. */
+/* Fill every empty photo <img> under "root" from photo storage. A missing photo just leaves the colour showing.
+   Pictures are fetched only when they are about to scroll into view (a long closet would otherwise load every photo at once).
+   Fetching just in time also matters because the temporary picture addresses are kept in a limited list: an address
+   handed out long before it is needed could be recycled before the picture is shown. */
+let photoObserver = null;
+function loadPhotoInto(img) {
+  Photos.url(img.dataset.ph, img.dataset.kind === 'full' ? 'full' : 'thumb')
+    .then(u => { if (u && img.isConnected && !img.getAttribute('src')) img.src = u; })
+    .catch(() => { /* leave the colour showing */ });
+}
 function hydratePhotos(root) {
   if (!window.Photos || !root) return;
-  root.querySelectorAll('img[data-ph]:not([src])').forEach(img => {
-    Photos.url(img.dataset.ph, img.dataset.kind === 'full' ? 'full' : 'thumb')
-      .then(u => { if (u && img.isConnected && !img.getAttribute('src')) img.src = u; })
-      .catch(() => { /* leave the colour showing */ });
+  const imgs = root.querySelectorAll('img[data-ph]:not([src])');
+  if (!imgs.length) return;
+  if (!('IntersectionObserver' in window)) { imgs.forEach(loadPhotoInto); return; }
+  if (!photoObserver) {
+    // A picture with no address yet is hidden (display:none), so it has no place on screen to watch.
+    // We watch the box it sits in instead, and fill in the pictures inside when that box nears the screen.
+    photoObserver = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        photoObserver.unobserve(en.target);
+        en.target.querySelectorAll('img[data-ph]:not([src])').forEach(loadPhotoInto);
+      }
+    }, { rootMargin: '400px 0px' });
+  }
+  imgs.forEach(img => {
+    // If a picture ever fails to show (its address was recycled), ask for it once more.
+    if (!img.dataset.wired) { img.dataset.wired = '1'; img.addEventListener('error', () => { if (!img.dataset.retried) { img.dataset.retried = '1'; img.removeAttribute('src'); loadPhotoInto(img); } }); }
+    photoObserver.observe(img.parentElement || img);
   });
 }
 const viewerOpen = () => !$('#viewerDialog').classList.contains('hidden');
@@ -2736,7 +2793,6 @@ function initViewer() {
   $('#wardrobeList').addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-view]')) { e.preventDefault(); openViewer(e.target.dataset.view); }
   });
-  if (window.Photos) Photos.ready().then(ok => { if (!ok) $('#vActions').style.display = 'none'; }); else $('#vActions').style.display = 'none';
 }
 
 /* Wire up the photo button, type buttons and colour suggestions. */
@@ -2757,9 +2813,10 @@ function initAddForm() {
     setColour(b.dataset.cand);
     $$('#photoCands .cand').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   });
-  // If this browser cannot store photos (some private modes), hide the photo button; everything else still works.
-  const off = () => { $('#photoBtnWrap').classList.add('hidden'); $('#photoOff').classList.remove('hidden'); };
-  if (window.Photos) Photos.ready().then(ok => { if (!ok) off(); }); else off();
+  $('#btnPhotoTipOk').onclick = () => { markTip('photoTip'); $('#photoTip').classList.add('hidden'); };
+  $('#btnPhotoHintOk').onclick = () => { markTip('photoHint'); $('#photoHint').classList.add('hidden'); };
+  // If this browser cannot store photos (some private modes), hide every photo control; everything else still works.
+  syncPhotoUi();
   initViewer();
 }
 
@@ -2848,6 +2905,7 @@ function renderWardrobe() {
   $('#importCard').classList.toggle('hidden', n > 0 || state.feedback.length > 0);
   const meta = Store.read(KEYS.meta, {}) || {};
   $('#laundryNotice').classList.toggle('hidden', !(meta.showLaundryNotice && n));
+  renderPhotoHint();
   const dirty = dirtyItems();
   $('#closetCount').textContent = n ? `${n} item${n === 1 ? '' : 's'} in your closet${dirty.length ? `, ${dirty.length} in the wash` : ''}.` : 'Add the clothes you own.';
   if (!n) {
@@ -3052,6 +3110,7 @@ function renderData(animate) {
   const lb = lastBackupAt(), d = daysSince(lb);
   if (window.Photos) Photos.stats().then(s => {
     $('#photoStats').textContent = s.count ? `Photos on this phone: ${s.count} (about ${s.bytes < 1048576 ? Math.max(1, Math.round(s.bytes / 1024)) + ' KB' : (s.bytes / 1048576).toFixed(1) + ' MB'}). Backups include them.` : '';
+    Photos.estimate().then(e => { if (e.quota && e.usage / e.quota > 0.8) $('#photoStats').textContent += ' Your phone storage for this app is nearly full: make a backup and delete a few photos.'; });
   });
   $('#backupStatus').textContent = lb ? `Last backup: ${d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'}.` : 'No backup made on this device yet.';
 }
@@ -3454,6 +3513,11 @@ function init() {
   $('#btnClearAll').onclick = () => clearKey('all');
 
   renderAll();
+  // A quiet tidy-up a few seconds after start: remove photos whose item is gone. It only runs when the closet loaded
+  // cleanly (not empty, nothing unreadable), and never touches a photo saved in the last 10 minutes.
+  setTimeout(() => {
+    if (window.Photos && state.wardrobe.length && !state.droppedItems) Photos.sweep(state.wardrobe.map(i => i.id), 10 * 60 * 1000).catch(() => {});
+  }, 4000);
   // Start on My Closet until there is something to decide from.
   switchTab(state.wardrobe.length ? 'today' : 'wardrobe');
 }

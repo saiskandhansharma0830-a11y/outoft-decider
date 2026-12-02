@@ -148,6 +148,14 @@ const W = 64, H = 64;
   const removed = await Photos.sweep(['item1', 'item3']);
   check('tidy-up removes photos whose item is gone, keeps the rest', removed === 1 && (await Photos.get('item2')) === null && (await Photos.get('item1')) && (await Photos.get('item3')));
 
+  // Safety net: young photos survive a tidy-up that has a minimum age
+  await Photos.put('fresh', photo());
+  const old = { ...(await Photos.get('fresh')) }; old.id = 'ancient'; old.createdAt = new Date(Date.now() - 3600e3).toISOString();
+  await Photos._adapter().put(old);
+  const kept = await Photos.sweep(['item1', 'item3'], 10 * 60 * 1000);
+  check('tidy-up with a minimum age removes old orphans but spares brand-new photos', kept === 1 && (await Photos.get('ancient')) === null && (await Photos.get('fresh')) !== null);
+  await Photos.remove('fresh');
+
   r = await Photos.remove('item1');
   check('delete one photo', r.ok && (await Photos.get('item1')) === null);
   r = await Photos.clear();

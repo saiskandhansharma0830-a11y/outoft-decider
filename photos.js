@@ -310,13 +310,24 @@
     if (!(await ready())) return { ok: false, reason: 'unsupported' };
     try { await adapter.delete(id); return { ok: true }; } catch (e) { return { ok: false, reason: 'error' }; }
   }
-  /* Tidy up: delete every photo whose item no longer exists. Returns how many were removed. */
-  async function sweep(validIds) {
+  /* Tidy up: delete every photo whose item no longer exists. Returns how many were removed.
+     minAgeMs is a safety net: a photo saved less than that long ago is never touched (it may belong to an item
+     that is still being added and is not in the closet list yet). */
+  async function sweep(validIds, minAgeMs) {
     if (!(await ready())) return 0;
     const valid = new Set(validIds || []);
+    const minAge = Number(minAgeMs) > 0 ? Number(minAgeMs) : 0;
     let n = 0;
     try {
-      for (const id of await adapter.keys()) if (!valid.has(id)) { revokeUrls(id); await adapter.delete(id); n++; }
+      for (const id of await adapter.keys()) {
+        if (valid.has(id)) continue;
+        if (minAge) {
+          const rec = await adapter.get(id);
+          const made = rec && Date.parse(rec.createdAt);
+          if (rec && (!isFinite(made) || Date.now() - made < minAge)) continue;   // too new (or no date): leave it
+        }
+        revokeUrls(id); await adapter.delete(id); n++;
+      }
     } catch (e) { /* tidy-up is best effort */ }
     return n;
   }
@@ -505,6 +516,7 @@
     get supported() { return !!root.indexedDB || !!adapter; },
     // Used by the tests only: swap the big drawer for a pretend one.
     _setAdapter(a) { adapter = a; readyPromise = null; urlCache.clear(); },
+    _adapter() { return adapter; },
     _memoryAdapter: createMemoryAdapter,
     _constants: { FULL_EDGE, THUMB_EDGE, FULL_MAX_BYTES, THUMB_MAX_BYTES, URL_CACHE_LIMIT },
     _color: { rgbToOklab, oklabToHex },
