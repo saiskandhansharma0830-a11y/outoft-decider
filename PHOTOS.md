@@ -176,7 +176,8 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - **All or nothing:** your current photos are held in memory during a restore and put back if anything fails halfway (proved by a test that breaks the restore on purpose).
 - **Tidy-up after a restore:** photos of items that are no longer in the closet are removed. Restoring an **older** backup of the same closet re-links the photos still on the phone, so they are not lost.
 - Old backups (no photos part) still import exactly as before.
-- Tested: a full wipe-and-restore round trip, a damaged photo (with and without existing photos), an older backup, a different closet, download and share, and the wording. Not yet run on the real phone (it was asleep).
+- **Share backup sends a .txt copy.** Found on the real phone: Chrome on Android refuses to share .json files ("Permission denied") but shares .txt. So Share backup now shares the same content as a .txt, Import backup accepts .txt as well as .json, and if sharing ever fails the backup is downloaded instead.
+- Tested on the laptop **and on the real phone over USB**: a full wipe-and-restore round trip, a damaged photo, an older backup, a different closet, a file that is not a backup, a backup from a newer app, Download backup (file checked: 3 photos inside), and Share backup (the request is accepted). Remember to check by eye that the share sheet appears when you tap Share backup.
 
 ---
 

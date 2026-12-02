@@ -559,7 +559,7 @@ img[data-ph]:not([src]) { display: none; }
     <div class="card hidden" id="importCard">
       <h2>Already using Outfit Decider?</h2>
       <p class="small muted">If you used the older HTML file, bring your closet and feedback with you. In the old copy go to My Data and tap Download backup, then choose that file here.</p>
-      <label class="btn primary" style="display:inline-flex;align-items:center">Import a backup<input type="file" class="import-file hidden" accept="application/json,.json"></label>
+      <label class="btn primary" style="display:inline-flex;align-items:center">Import a backup<input type="file" class="import-file hidden" accept="application/json,.json,text/plain,.txt"></label>
     </div>
     <div class="card">
       <h2>Add an item</h2>
@@ -643,13 +643,13 @@ img[data-ph]:not([src]) { display: none; }
     </div>
     <div class="card">
       <h2>Backup</h2>
-      <p class="small muted">Your data is stored only on this device. A full backup contains your closet, recent outfits, all feedback and your photos. Importing one replaces the current data (a safety copy is kept first).</p>
+      <p class="small muted">Your data is stored only on this device. A full backup contains your closet, recent outfits, all feedback and your photos. Importing one replaces the current data (a safety copy is kept first). Share backup sends a .txt copy (phones only let web apps share text files); it restores exactly the same.</p>
       <p class="small muted" id="photoStats" style="margin:0 0 6px"></p>
       <p class="small" id="backupStatus" style="margin:0 0 14px"></p>
       <div class="row">
         <button class="btn hidden" id="btnShareBackup" type="button">Share backup</button>
         <button class="btn" id="btnExportAll">Download backup</button>
-        <label class="btn" style="display:inline-flex;align-items:center">Import backup<input type="file" id="importFile" class="import-file hidden" accept="application/json,.json"></label>
+        <label class="btn" style="display:inline-flex;align-items:center">Import backup<input type="file" id="importFile" class="import-file hidden" accept="application/json,.json,text/plain,.txt"></label>
       </div>
     </div>
     <div class="card">
@@ -3196,18 +3196,25 @@ async function exportAll() {
   download(`outfit-decider-backup-${stamp()}.json`, text, 'application/json');
   markBackup();
 }
-/* On phones the share sheet lets you save the backup straight to Files, Drive or email. */
+/* On phones the share sheet lets you save the backup straight to Files, Drive or email.
+   Chrome on Android only lets a web page share some file types (plain text is allowed, .json is NOT: it answers
+   "Permission denied"), so the shared copy is a .txt with exactly the same content. Import backup reads it the same way.
+   If sharing is not possible for any reason, the backup is downloaded instead, so the person always ends up with a file. */
 async function shareBackup() {
+  let text = null;
+  const jsonName = `outfit-decider-backup-${stamp()}.json`;
   try {
-    const text = await backupPayload();
-    const name = `outfit-decider-backup-${stamp()}.json`;
-    const file = new File([text], name, { type: 'application/json' });
+    text = await backupPayload();
+    const file = new File([text], jsonName.replace(/\.json$/, '.txt'), { type: 'text/plain' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: 'Outfit Decider backup' });
       markBackup();
-    } else { download(name, text, 'application/json'); markBackup(); }
+    } else { download(jsonName, text, 'application/json'); markBackup(); }
   } catch (e) {
-    if (e && e.name !== 'AbortError') { console.error(e); toast('Sharing failed. Use Download backup instead.'); }
+    if (e && e.name === 'AbortError') return;                      // the person closed the share sheet: nothing went wrong
+    console.error(e);
+    if (text) { download(jsonName, text, 'application/json'); markBackup(); toast("Sharing isn't available here, so I downloaded the backup instead.", 4500); }
+    else toast('Could not prepare the backup. Try Download backup.');
   }
 }
 function daysSince(iso) { return iso ? Math.floor((Date.now() - Date.parse(iso)) / 86400000) : null; }
