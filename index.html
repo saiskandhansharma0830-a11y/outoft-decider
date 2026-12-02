@@ -667,7 +667,7 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
    1. Constants & reference data
    --------------------------------------------------------------------- */
 const SCHEMA_VERSION = 5;
-const ENGINE_VERSION = 'rules-6.0';
+const ENGINE_VERSION = 'rules-7.0';
 const KEYS = {
   meta: 'outfitDecider.meta',
   wardrobe: 'outfitDecider.wardrobe',
@@ -1192,6 +1192,11 @@ const lc = (c) => c.label.toLowerCase();
 const wheelDistance = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 const sameFamily = (a, b) => a.family === b.family;
 
+/* Smooth step: a below (e - w), b above (e + w), a straight line between. Replaces hard cliffs at thresholds. */
+const lerpStep = (x, e, w, a, b) => x <= e - w ? a : x >= e + w ? b : a + (b - a) * (x - (e - w)) / (2 * w);
+/* Undertone of a colour that has a measurable one: 'warm' (yellow/orange/red-ish) or 'cool' (blue-ish). Pure greys and whites have none. */
+const undertone = (c) => c.ok.C < 0.012 ? null : (c.ok.h >= 20 && c.ok.h <= 110 ? 'warm' : c.ok.h >= 190 && c.ok.h <= 300 ? 'cool' : null);
+
 /* Pair relation seen through a "neutral" lens: one colour is a base. */
 function neutralPairScore(a, b, dL) {
   const [n, o] = a.neutrality >= b.neutrality ? [a, b] : [b, a];
@@ -1260,6 +1265,11 @@ function chromaticPairScore(a, b, dL) {
     if (dL >= 0.4) text += '; the warm/cool contrast reads as intentional thanks to the light/dark difference';
     else score -= 0.15;
   }
+  // Tonal harmony: two real colours should share a tone (both muted or both vivid).
+  if (a.neutrality < 0.6 && b.neutrality < 0.6 && Math.abs(a.intensity - b.intensity) > 0.3 && relation !== 'pastel') {
+    score -= 0.15;
+    text += "; one is muted and the other vivid, so their tones don't match";
+  }
   return { score: clamp(score, -1, 1), relation, text };
 }
 
@@ -1270,15 +1280,31 @@ function colourRelation(aKey, bKey) {
   const dL = Math.abs(a.lightness - b.lightness);
   if (aKey === bKey || colourDistance(a.ok, b.ok) < 0.04) {     // same colour, or an indistinguishable shade
     if (a.isBlack) return { score: 0.5, relation: 'tonal', text: 'black on black is a deliberate, sleek look' };
-    if (a.isDenim && b.isDenim) return { score: -0.35, relation: 'flat', text: 'denim on denim in a similar wash can look unintentional' };
+    if (a.isDenim && b.isDenim) return { score: 0.25, relation: 'tonal', text: 'matching denim in the same wash reads as a deliberate set' };
     if (a.neutrality >= 0.9) return { score: 0.3, relation: 'tonal', text: `${lc(a)} on ${lc(a)} is clean but a little flat` };
     return { score: isLoud(a) ? -0.6 : -0.3, relation: 'flat', text: `two ${lc(a)} pieces in the same shade look excessively repetitive` };
+  }
+  // Double denim: match the wash exactly (handled above) or go clearly apart; one wash apart looks like a mistake.
+  if (a.isDenim && b.isDenim) {
+    return colourDistance(a.ok, b.ok) < 0.26
+      ? { score: -0.3, relation: 'flat', text: `${lc(a)} and ${lc(b)} are only one wash apart, which looks unintentional; match denim exactly or go two shades apart` }
+      : { score: 0.55, relation: 'neutral', text: `${lc(a)} and ${lc(b)} are clearly different washes, so the denim reads as intentional` };
   }
   const N = Math.max(a.neutrality, b.neutrality);
   const nv = neutralPairScore(a, b, dL);
   const cv = chromaticPairScore(a, b, dL);
-  const score = N * nv.score + (1 - N) * cv.score;
-  const pick = N >= 0.5 || !cv.text ? nv : cv;
+  let score = N * nv.score + (1 - N) * cv.score;
+  let pick = N >= 0.5 || !cv.text ? nv : cv;
+  // Brown with black is a hard mix: it can look accidental rather than chosen.
+  if ((a.family === 'brown' && b.isBlack) || (b.family === 'brown' && a.isBlack)) {
+    score -= 0.35;
+    pick = { relation: 'hard-mix', text: `${lc(a)} and ${lc(b)} are a hard mix and can look accidental together` };
+  } else if (a.neutrality >= 0.75 && b.neutrality >= 0.75 && !a.isDenim && !b.isDenim && a.lightness >= 0.6 && b.lightness >= 0.6
+      && dL < 0.3 && undertone(a) && undertone(b) && undertone(a) !== undertone(b)) {
+    // Undertone match: warm neutrals (cream, camel) belong with warm; cool neutrals with cool.
+    score -= 0.25;
+    pick = { relation: 'undertone', text: `${lc(a)} and ${lc(b)} have opposite undertones, so they look slightly off together` };
+  }
   return { score: round2(clamp(score, -1, 1)), relation: pick.relation, text: pick.text };
 }
 
@@ -1296,6 +1322,35 @@ function visiblePieces(o) {
   const sum = list.reduce((s, x) => s + x[2], 0);
   return list.map(([role, item, a]) => ({ role, item, c: colorOf(item.color), area: a / sum }));
 }
+/* Outfit-level style rules, added on top of the six colour components (kept within -8..+3 points so they
+   refine a score rather than overrule it). Pair-level rules (brown + black, double denim, tone, undertone)
+   live in colourRelation so they carry the right weight for the pieces involved. */
+function styleRules(P, o, ctx, dL) {
+  const hits = [];
+  const hit = (id, pts, text) => hits.push({ id, pts, text });
+  const main = P.filter(p => p.role !== 'shoes');
+  // A calm anchor: when every main piece is a colour (no neutral) and they are in different families, nothing grounds the outfit.
+  const chrom = main.filter(p => p.c.neutrality < 0.6);
+  if (main.length >= 2 && chrom.length === main.length && new Set(chrom.map(p => p.c.family)).size >= 2) {
+    hit('no-anchor', -3, `${listColours(main)} have no neutral piece to ground them`);
+  }
+  // Double denim: two denim pieces one wash apart look like a mistake (an exact match, or two shades apart, is fine).
+  const denim = main.filter(p => p.c.isDenim);
+  for (let i = 0; i < denim.length; i++) for (let j = i + 1; j < denim.length; j++) {
+    const d = colourDistance(denim[i].c.ok, denim[j].c.ok);
+    if (d >= 0.04 && d < 0.26 && !hits.some(h => h.id === 'denim-washes')) hit('denim-washes', -5, colourRelation(denim[i].item.color, denim[j].item.color).text);
+  }
+  // Classic 60/30/10: a calm base with one small accent in the shoes.
+  const shoes = P.find(p => p.role === 'shoes');
+  if (shoes && isLoud(shoes.c) && main.every(p => p.c.neutrality >= 0.6 || p.c.intensity < 0.35)) {
+    hit('accent-small', 2, `a calm base with ${lc(shoes.c)} shoes as the one small accent: classic proportions`);
+  }
+  // Smart outfits need clearer light/dark contrast than casual ones.
+  if (ctx && ctx.occasion === 'smart' && dL < 0.15) hit('smart-flat', -2, 'low contrast looks washed out for a smart outfit');
+  const raw = hits.reduce((s, h) => s + h.pts, 0);
+  return { pts: round1(clamp(raw, -8, 3)), hits };
+}
+
 const COLOUR_WEIGHTS = { harmony: 35, saturation: 20, contrast: 15, temperature: 10, shoes: 10, balance: 10 };
 const TIERS = [
   { key: 'excellent', label: 'Excellent', min: 85, color: 'var(--good)' },
@@ -1313,7 +1368,7 @@ const pieceName = (p) => `${lc(p.c)} ${p.item.typeLabel.toLowerCase()}`;
 
 /* Evaluate the complete outfit's colours.
    Returns { score 0–100, tier, components, notes:[{text, impact}], clash: string|null }. */
-function analyseColours(o) {
+function analyseColours(o, ctx) {
   const P = visiblePieces(o);
   const notes = [];
   const note = (text, impact) => { if (text) notes.push({ text: cap(text), impact }); };
@@ -1335,10 +1390,11 @@ function analyseColours(o) {
   const harmony = sSum / wSum;
   const main = pairs.find(p => p.a === upper && p.b === bottom);
   // Only a better-than-average main pairing counts as a strength.
-  note(main.rel.text, (main.rel.score - 0.5) * 10);
+  note(main.rel.text, (main.rel.relation === 'hard-mix' || main.rel.relation === 'undertone') ? -3 : (main.rel.score - 0.5) * 10);
   for (const p of pairs) {
-    if (p === main || p.b === shoes) continue;
-    if (p.rel.score < -0.15) note(p.rel.text, p.rel.score * 6);
+    if (p === main) continue;
+    if (p.b === shoes && p.rel.relation !== 'hard-mix') continue;
+    if (p.rel.score < -0.15 || p.rel.relation === 'hard-mix') note(p.rel.text, p.rel.relation === 'hard-mix' ? -2 : p.rel.score * 6);
   }
 
   // Jacket (always worn open): the top under it is the frame at chest and face level. It already gets full
@@ -1376,16 +1432,22 @@ function analyseColours(o) {
     else { saturation = -1; clash = clash || `${names} are competing loud colours`; note(`${names} are both loud and compete for attention`, -8); }
   }
 
-  // 3. Contrast between the main upper layer and the bottom.
-  const dL = Math.abs(upper.c.lightness - bottom.c.lightness);
-  const hueGap = upper.c.hue != null && bottom.c.hue != null ? wheelDistance(upper.c.hue, bottom.c.hue) : 0;
-  let contrast;
-  if (dL > 0.8) { contrast = 0.8; note('stark light/dark contrast gives a crisp, classic look', 2); }
-  else if (dL >= 0.25) { contrast = 1; note(`clear light/dark contrast between the ${pieceName(upper)} and ${pieceName(bottom)} gives the outfit structure`, 3); }
-  else if (dL >= 0.12) contrast = 0.45;
-  else if (upper.c.isBlack && bottom.c.isBlack) contrast = 0.3;
-  else if (hueGap >= 90) contrast = 0.3;
-  else { contrast = -0.4; note(`the ${pieceName(upper)} and ${pieceName(bottom)} are almost the same depth, so the outfit can look flat`, -3); }
+  // 3. Light/dark contrast. With an open jacket the top is the frame, so the strongest contrast among jacket,
+  // top and bottom counts (a black jacket over a white tee and black jeans is the classic look).
+  const contrastPairs = o.jacket ? [[upper, bottom], [P[1], bottom], [P[1], upper]] : [[upper, bottom]];
+  let cA = upper, cB = bottom, dL = -1;
+  for (const [p, q] of contrastPairs) { const d = Math.abs(p.c.lightness - q.c.lightness); if (d > dL) { dL = d; cA = p; cB = q; } }
+  const hueGap = cA.c.hue != null && cB.c.hue != null ? wheelDistance(cA.c.hue, cB.c.hue) : 0;
+  // Low contrast is the point of black on black or a matched denim set, so it is not marked down as flat.
+  const matchedSet = (cA.c.isBlack && cB.c.isBlack) || (cA.c.isDenim && cB.c.isDenim && colourDistance(cA.c.ok, cB.c.ok) < 0.04);
+  const lowBase = matchedSet ? 0.3 : hueGap >= 90 ? 0.3 : -0.4;
+  // Smooth steps instead of cliffs at the thresholds: flat below 0.12, clear from 0.25, stark above 0.8.
+  let contrast = lerpStep(dL, 0.12, 0.02, lowBase, 0.45);
+  contrast = lerpStep(dL, 0.25, 0.03, contrast, 1);
+  if (dL > 0.5) contrast = lerpStep(dL, 0.8, 0.05, contrast, 0.8);
+  if (dL > 0.8) note('stark light/dark contrast gives a crisp, classic look', 2);
+  else if (dL >= 0.25) note(`clear light/dark contrast between the ${pieceName(cA)} and ${pieceName(cB)} gives the outfit structure`, 3);
+  else if (dL < 0.12 && lowBase < 0) note(`the ${pieceName(cA)} and ${pieceName(cB)} are almost the same depth, so the outfit can look flat`, -3);
 
   // 4. Temperature: warm and cool colours must be bridged or intentionally contrasted.
   const tempPieces = P.filter(p => p.c.neutrality < 0.6 && p.c.temp !== 'neutral');
@@ -1423,8 +1485,11 @@ function analyseColours(o) {
       shoeScore = Math.max(h, 0.8);
       note(`the ${lc(shoes.c)} shoes repeat the ${pieceName(echo)}, a deliberate accent`, 2);
     } else {
-      shoeScore = h - (isLoud(shoes.c) ? 0.4 : 0);
-      if (isLoud(shoes.c)) note(`the ${lc(shoes.c)} shoes pull attention away from the rest of the outfit`, -3);
+      // Loud shoes are a fine small accent on a calm base; they only fight an outfit that already has colour.
+      const calmBase = P.filter(p => p.role !== 'shoes').every(p => p.c.neutrality >= 0.6 || p.c.intensity < 0.35);
+      const loudFights = isLoud(shoes.c) && !calmBase;
+      shoeScore = h - (loudFights ? 0.4 : 0);
+      if (loudFights) note(`the ${lc(shoes.c)} shoes pull attention away from the rest of the outfit`, -3);
     }
     shoeScore = clamp(shoeScore, -1, 1);
   }
@@ -1449,6 +1514,10 @@ function analyseColours(o) {
   const balance = [0.5, 1, 0.6, -0.3][k] ?? -1;
   if (k >= 3) note(`${k} different colour families make the outfit busy`, -4);
 
+  // 7. Style rules: outfit-level checks on top of the six components, each a small explained adjustment.
+  const rules = styleRules(P, o, ctx, dL);
+  rules.hits.forEach(h => note(h.text, h.pts));
+
   const values = { harmony, saturation, contrast, temperature, shoes: shoeScore, balance };
   const components = {};
   let score = 0;
@@ -1458,7 +1527,7 @@ function analyseColours(o) {
     components[key] = { value: round2(values[key]), pts: round1(pts), max };
     score += pts;
   }
-  score = round1(score);
+  score = round1(clamp(score + rules.pts, 0, 100));
   const tier = clash ? TIERS[TIERS.length - 1] : tierFor(score);
   if (!clash && tier.key === 'clash') {
     // Too weak overall: name the biggest problem rather than a generic reason.
@@ -1478,8 +1547,9 @@ function analyseColours(o) {
     layer: o.hoodie ? 'hoodie' : o.jacket ? 'jacket' : null,
     topHidden: !!o.hoodie,
     beltVisible: !!(o.belt && !o.hoodie),
+    rules: rules.hits.map(h => ({ id: h.id, pts: h.pts })),
   };
-  return { score, tier, components, notes, clash, details };
+  return { score, tier, components, notes, clash, details, rules };
 }
 
 /* =====================================================================
@@ -1521,7 +1591,7 @@ function contextAdjustments(o, ctx, prefModel) {
 }
 /* Score a complete outfit: colour analysis (0–100) + context adjustments. */
 function scoreOutfit(o, ctx, prefModel) {
-  const colour = analyseColours(o);
+  const colour = analyseColours(o, ctx);
   const context = contextAdjustments(o, ctx, prefModel);
   // rankScore orders outfits; the displayed total is the same value kept within 0–100.
   const rankScore = round1(colour.score + context.adj.formality + context.adj.warmth);
@@ -1540,6 +1610,7 @@ function scoreOutfit(o, ctx, prefModel) {
     rejected: !!colour.clash,
     clash: colour.clash,
     components: colour.components,
+    rules: colour.rules,
     colourDetails: colour.details,
     context: context.adj,
     breakdown,
@@ -1880,6 +1951,7 @@ function buildFeedbackEvent(label, rec, entry, previous, reasons) {
       colourScore: sc.colour,
       colourTier: sc.colourTier,
       components: sc.components,
+      colourRules: sc.rules ? { points: sc.rules.pts, hits: sc.rules.hits.map(h => ({ id: h.id, pts: h.pts })) } : null,
       contextAdjustments: sc.context,
       saturation: { verdict: d.saturationVerdict, loudColours: d.loudColours, focalColour: d.focalColour, score: sc.components.saturation },
       temperature: { verdict: d.temperatureVerdict, ...d.temperatures, score: sc.components.temperature },
@@ -2134,7 +2206,10 @@ function renderOutfit() {
   const bestTier = s.ranked[0].score.tier;
   const limited = bestTier.key === 'acceptable' || bestTier.key === 'weak';
   const hasPast = !!(s.past && s.past.length);
-  const voice = ex.pros[0] || 'A solid combination from your closet.';
+  // The headline line is honest: below Excellent it also names the main thing to watch.
+  const lowerFirst = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  const voice = (ex.pros[0] || 'A solid combination from your closet')
+    + (ex.cons.length && v.key !== 'excellent' ? ', but ' + lowerFirst(ex.cons[0]) : '');
 
   area.innerHTML = `<div class="card hero-card${anim ? ' anim-' + anim : ''}">
     <div class="hero-head">
@@ -2168,7 +2243,8 @@ function renderOutfit() {
         <table>
           <tr><td><b>Colour score</b> (${rec.score.colour}/100 · ${tierFor(rec.score.colour).label})</td><td></td></tr>
           ${Object.entries(rec.score.components).map(([k, c]) => `<tr><td>${COMPONENT_LABELS[k]}</td><td>${c.pts} / ${c.max}</td></tr>`).join('')}
-          <tr><td><b>Context adjustments</b></td><td></td></tr>
+          ${rec.score.rules && rec.score.rules.hits.length ? `<tr><td>Style rules (${rec.score.rules.hits.map(h => h.id).join(', ')})</td><td>${rec.score.rules.pts > 0 ? '+' : ''}${rec.score.rules.pts}</td></tr>` : ''}
+        <tr><td><b>Context adjustments</b></td><td></td></tr>
           ${Object.entries(rec.score.context).map(([k, val]) => `<tr><td>${cap(k)}</td><td>${val > 0 ? '+' : ''}${val}</td></tr>`).join('')}
           <tr><td><b>Overall</b></td><td><b>${rec.score.total}</b></td></tr>
         </table>
@@ -2687,6 +2763,7 @@ function feedbackToCsvRow(f, latestIds) {
     place: c.placeLabel || c.place, feel: c.feel ?? c.weather, weather: c.weather, occasion: c.occasion, rank: c.rank ?? f.rank, candidates: c.candidates ?? f.candidates, reroll_index: c.rerollIndex ?? f.rerollIndex,
     overall_score: r.overallScore, tier: r.tier, colour_score: r.colourScore, colour_tier: r.colourTier,
     ...Object.fromEntries(CSV_COMPONENTS.map(k => [k + '_points', compPts(k)])),
+    colour_rules_points: r.colourRules ? r.colourRules.points : '', colour_rules: r.colourRules ? r.colourRules.hits.map(x => x.id) : '',
     formality_adjustment: r.contextAdjustments ? r.contextAdjustments.formality : bd.formality,
     warmth_adjustment: r.contextAdjustments ? (r.contextAdjustments.warmth ?? r.contextAdjustments.weather) : bd.weather,
     saturation_verdict: r.saturation && r.saturation.verdict, loud_colours: r.saturation && r.saturation.loudColours, focal_colour: r.saturation && r.saturation.focalColour,

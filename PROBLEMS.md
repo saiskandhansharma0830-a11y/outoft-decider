@@ -13,7 +13,7 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 | 7 | No undo after an accidental reroll | ✅ Done (check on phone) |
 | 8 | "No more combinations" should be a clear pop-up in the middle of the screen | ✅ Done (check on phone) |
 | 9 | Fit and silhouette make pairings look wrong even when colours work | ⬜ |
-| 10 | Colour theory needs more rules and more accuracy | ⬜ |
+| 10 | Colour theory needs more rules and more accuracy | ✅ Built: rules-7.0, 43 reference outfits (check on phone) |
 | 11 | Once you know a few combos that work, why keep opening the app? (retention) | ⬜ |
 | 12 | 🔥 **HIGH PRIORITY:** the UI feels static, basic and passive, like running a presentation | ✅ Built (check on phone) |
 | 13 | Layers, belts and visibility: polo, jacket/overcoat, belt; a hoodie hides the top, a jacket is always open | ✅ Built (check on phone) |
@@ -59,6 +59,20 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 ### 10. Tighter colour theory
 **Problem:** Some colour judgements are inaccurate or too lenient.
 **Fixed looks like:** More rules (undertone matching, value contrast, how many accents, pattern and colour, and so on), checked against real outfits you mark as wrong. Collecting examples of bad picks will guide this.
+
+
+**Built (engine `rules-7.0`).** Each rule explains itself on the outfit card ("Why this works") and is saved with the feedback:
+- **Brown with black** is treated as a hard mix (pair score down, and a note).
+- **Double denim:** the same wash reads as a deliberate set; two washes one step apart is marked down (-5); clearly different washes is fine.
+- **Tonal harmony:** two real colours should share a tone; a muted one next to a vivid one is marked down a little.
+- **No neutral anchor:** if every main piece is a colour from a different family, nothing grounds the outfit (-3).
+- **Classic proportions:** loud shoes on an otherwise calm base are now a bonus accent (+2), not a penalty.
+- **Smart occasions** need clearer light/dark contrast (-2 when flat).
+- **Undertone:** warm and cool light neutrals with measurable opposite undertones look slightly off together (narrow, rarely fires).
+- **Open-jacket contrast:** the strongest light/dark contrast among jacket, top and bottom counts, so a black jacket over a white tee and black jeans scores as the classic it is.
+- **Smoother contrast:** no cliff at the flat/clear/stark thresholds.
+- **Safety net:** `node tests/colour-reference.js` checks 43 outfits against what a stylist would expect. Run it after any colour-rule change.
+- **Not done:** pattern rules (they need a pattern field on items), metal-and-colour harmony (needs accessories), and a toggle list of rules.
 
 ### 13. Layers, belts and what is actually visible
 **Decided with you:**
