@@ -455,6 +455,29 @@ body.sheet-open { overflow: hidden; }
 details.more { margin: 4px 0 16px; }
 details.more summary { cursor: pointer; color: var(--accent); font-size: .9375rem; padding: 8px 0; min-height: 40px; }
 details.more .field { margin-top: 10px; }
+/* Photos shown with items: the colour shows underneath until the picture has loaded (so nothing jumps around) */
+.ph-host { position: relative; overflow: hidden; }
+.ph-host img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+img[data-ph]:not([src]) { display: none; }
+.ring[data-view] { cursor: pointer; }
+.blk { position: relative; overflow: hidden; }
+.blk[data-view] { cursor: pointer; }
+.blk .bph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.blk.has-photo { color: #fff; }
+.blk.has-photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.5) 50%, rgba(0,0,0,.14) 100%); }
+.blk.has-photo .bn, .blk.has-photo .bm { text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+.blk > div, .blk .bwear { position: relative; z-index: 1; }
+.blk.has-photo .bwear { background: rgba(0,0,0,.5); color: #fff; }
+.hist .dots { flex-wrap: wrap; max-width: 132px; }
+.hist .dots .swatch.ph-host { width: 30px; height: 30px; border-radius: 8px; }
+.viewer-img { border-radius: 14px; overflow: hidden; background: var(--fill); aspect-ratio: 4 / 5; max-height: 30vh; max-height: 30dvh; margin: 0 auto 10px; }
+#viewerDialog .dialog-panel { padding-top: 18px; }
+#viewerDialog .dialog-actions { gap: 8px; }
+#viewerDialog .btn { min-height: 48px; }
+#viewerDialog h2 { margin-bottom: 2px; }
+#viewerDialog .bad-sub { margin-bottom: 6px; }
+.viewer-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dialog-panel .btn.danger { color: var(--bad); }
 /* Places, layers, belts */
 .seg .add-place { border-style: dashed; color: var(--accent); background: transparent; }
 .place-hint { margin: 10px 0 16px; }
@@ -670,6 +693,26 @@ details.more .field { margin-top: 10px; }
     <p class="bad-sub">A new version of Outfit Decider is ready. Your closet and feedback stay exactly as they are.</p>
     <div class="dialog-actions">
       <button class="btn primary block" id="btnUpdate" type="button">Update now</button>
+    </div>
+  </div>
+</div>
+
+<div id="viewerDialog" class="dialog hidden" role="dialog" aria-modal="true" aria-labelledby="vTitle">
+  <div class="dialog-backdrop" data-vclose></div>
+  <div class="dialog-panel">
+    <div class="viewer-img" id="vImgBox"><img id="vImg" alt="" data-viewer></div>
+    <h2 id="vTitle"></h2>
+    <p class="bad-sub" id="vMeta"></p>
+    <p class="small muted" id="vNote" style="text-align:center;min-height:1.4em"></p>
+    <div class="dialog-actions">
+      <span id="vActions" style="display:contents">
+        <label class="btn primary block" for="vCamera" style="display:flex;align-items:center;justify-content:center"><span id="vTakeText">Take photo</span></label>
+        <input type="file" id="vCamera" class="photo-file" accept="image/*" capture="environment">
+        <label class="btn block" for="vGallery" style="display:flex;align-items:center;justify-content:center">Choose from gallery</label>
+        <input type="file" id="vGallery" class="photo-file" accept="image/*">
+        <button class="btn block danger hidden" id="vRemove" type="button">Remove photo</button>
+      </span>
+      <button class="btn block" data-vclose type="button">Close</button>
     </div>
   </div>
 </div>
@@ -2234,6 +2277,7 @@ function bindSwipe() {
     pid = null;
     if (lock !== 'x') return;
     lock = null;
+    lastSwipeAt = Date.now();
     const act = dx > 100 ? 'good' : dx < -100 ? 'bad' : null;
     reset();
     if (!act) return;
@@ -2249,7 +2293,10 @@ function blockHtml(cls, role, item, n) {
   const c = colorOf(item.color), light = isLightHex(c.hex);
   const live = state.wardrobe.find(i => i.id === item.id) || item;
   const wear = live.washAfter == null ? '' : `<span class="bwear">worn ${live.wearsSinceWash}/${live.washAfter}</span>`;
-  return `<div class="blk ${cls}" style="--n:${n};background:${c.hex};--fg:${light ? '#161616' : '#ffffff'};--chip:${light ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.3)'}">
+  const photo = !!live.photo;
+  const view = state.wardrobe.some(i => i.id === item.id) ? ` data-view="${escapeHtml(item.id)}"` : '';
+  return `<div class="blk ${cls}${photo ? ' has-photo' : ''}"${view} style="--n:${n};background:${c.hex};--fg:${light ? '#161616' : '#ffffff'};--chip:${light ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.3)'}">
+    ${photo ? phImg(item.id, 'bph', 'full') : ''}
     <div><div class="bn">${escapeHtml(item.name)}</div><div class="bm">${role === typeLabel(item.type) ? role : role + ' · ' + typeLabel(item.type)} · ${c.label}</div></div>${wear}</div>`;
 }
 
@@ -2355,7 +2402,12 @@ function renderOutfit() {
   const bw = $('#btnWear'); if (bw) bw.onclick = wearOutfit;
   const bu = $('#btnUndoWear'); if (bu) bu.onclick = undoWear;
   animateRings(area);
+  hydratePhotos(area);
   bindSwipe();
+  $('#stack').addEventListener('click', (e) => {            // tap a piece to see its photo (a swipe is not a tap)
+    if (Date.now() - lastSwipeAt < 500) return;
+    const b = e.target.closest('[data-view]'); if (b) openViewer(b.dataset.view);
+  });
   updateDecideButton();
 }
 
@@ -2597,6 +2649,93 @@ async function onPhotoPicked(file) {
   $('#photoNear').innerHTML = near.length ? '<span class="lead">Not quite?</span>' + near.map(k =>
     `<button type="button" class="near" data-near="${escapeHtml(k)}" aria-pressed="false"><i style="background:${colorOf(k).hex}"></i>${escapeHtml(colorOf(k).label)}</button>`).join('') : '';
 }
+/* ---- Photos shown with items ---- */
+let lastSwipeAt = 0;          // so a swipe on the outfit card is not also treated as a tap
+let viewerId = null;          // the item currently shown in the photo viewer
+/* An empty <img> for an item's photo. The item's colour shows underneath until the picture has loaded. */
+function phImg(id, cls, kind) {
+  return `<img data-ph="${escapeHtml(id)}" data-kind="${kind || 'thumb'}"${cls ? ` class="${cls}"` : ''} alt="" draggable="false">`;
+}
+/* Fill every empty photo <img> under "root" from photo storage. A missing photo just leaves the colour showing. */
+function hydratePhotos(root) {
+  if (!window.Photos || !root) return;
+  root.querySelectorAll('img[data-ph]:not([src])').forEach(img => {
+    Photos.url(img.dataset.ph, img.dataset.kind === 'full' ? 'full' : 'thumb')
+      .then(u => { if (u && img.isConnected && !img.getAttribute('src')) img.src = u; })
+      .catch(() => { /* leave the colour showing */ });
+  });
+}
+const viewerOpen = () => !$('#viewerDialog').classList.contains('hidden');
+async function renderViewer() {
+  const it = state.wardrobe.find(i => i.id === viewerId);
+  if (!it) { closeViewer(); return; }
+  const c = colorOf(it.color), img = $('#vImg');
+  $('#vTitle').textContent = it.name;
+  $('#vMeta').textContent = typeLabel(it.type) + ' · ' + c.label;
+  $('#vImgBox').style.background = c.hex;                 // with no photo, the big picture is simply the item's colour
+  img.removeAttribute('src');
+  $('#vTakeText').textContent = it.photo ? 'Take a new photo' : 'Take photo';
+  $('#vRemove').classList.toggle('hidden', !it.photo);
+  if (it.photo) {
+    const u = window.Photos ? await Photos.url(it.id, 'full') : null;
+    if (viewerId !== it.id) return;
+    if (u) img.src = u; else $('#vNote').textContent = 'The photo could not be found. You can add it again.';
+  } else $('#vNote').textContent = 'No photo yet. Add one so you can tell this item apart.';
+}
+function openViewer(id) {
+  if (!state.wardrobe.some(i => i.id === id)) return;
+  viewerId = id;
+  $('#vNote').textContent = '';
+  renderViewer();
+  $('#viewerDialog').classList.remove('hidden');
+  history.pushState({ overlay: true, tab: currentTab }, '');
+}
+function closeViewer(fromPop) {
+  if (!viewerOpen()) return;
+  $('#viewerDialog').classList.add('hidden');
+  viewerId = null; $('#vImg').removeAttribute('src');
+  if (!fromPop && history.state && history.state.overlay) history.back();
+}
+/* After a photo is added, replaced or removed: redraw everything that shows it. */
+function refreshPhotoViews() { renderWardrobe(); renderOutfit(); renderHistory(); if (viewerOpen()) renderViewer(); }
+async function setItemPhoto(id, file) {
+  const it = state.wardrobe.find(i => i.id === id);
+  if (!it || !window.Photos) return;
+  const note = $('#vNote');
+  note.textContent = 'Reading your photo…';
+  const r = await Photos.process(file);
+  if (!r.ok) { note.textContent = PHOTO_REASONS[r.reason] || PHOTO_REASONS.error; return; }
+  const put = await Photos.put(id, r);
+  if (!put.ok) { note.textContent = put.reason === 'quota' ? PHOTO_REASONS.quota : PHOTO_REASONS.error; return; }
+  const before = it.photo;
+  it.photo = { v: 1, w: r.w, h: r.h, hex: r.hex };
+  if (!saveWardrobe()) { it.photo = before; note.textContent = PHOTO_REASONS.error; return; }
+  note.textContent = '';
+  refreshPhotoViews();
+  toast('Photo saved.');
+}
+async function removeItemPhoto(id) {
+  const it = state.wardrobe.find(i => i.id === id);
+  if (!it || !it.photo) return;
+  const before = it.photo;
+  it.photo = null;
+  if (!saveWardrobe()) { it.photo = before; return; }
+  if (window.Photos) await Photos.remove(id);
+  refreshPhotoViews();
+  toast('Photo removed.');
+}
+function initViewer() {
+  for (const sel of ['#vCamera', '#vGallery']) {
+    $(sel).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f && viewerId) setItemPhoto(viewerId, f); });
+  }
+  $('#vRemove').onclick = () => { if (viewerId) removeItemPhoto(viewerId); };
+  $('#viewerDialog').addEventListener('click', (e) => { if (e.target.closest('[data-vclose]')) closeViewer(); });
+  $('#wardrobeList').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-view]')) { e.preventDefault(); openViewer(e.target.dataset.view); }
+  });
+  if (window.Photos) Photos.ready().then(ok => { if (!ok) $('#vActions').style.display = 'none'; }); else $('#vActions').style.display = 'none';
+}
+
 /* Wire up the photo button, type buttons and colour suggestions. */
 function initAddForm() {
   renderTypeChips();
@@ -2618,6 +2757,7 @@ function initAddForm() {
   // If this browser cannot store photos (some private modes), hide the photo button; everything else still works.
   const off = () => { $('#photoBtnWrap').classList.add('hidden'); $('#photoOff').classList.remove('hidden'); };
   if (window.Photos) Photos.ready().then(ok => { if (!ok) off(); }); else off();
+  initViewer();
 }
 
 async function addItemFromForm(e) {
@@ -2671,10 +2811,13 @@ function renameItem(it) {
 }
 /* A ring around the swatch that fills as the item approaches its wash limit. */
 function ringHtml(i, c) {
-  if (i.washAfter == null) return `<span class="ring none"><span class="swatch" style="background:${c.hex}"></span></span>`;
+  // The round picture: the item's photo if it has one, otherwise its colour. Tapping it opens the photo viewer.
+  const inner = `<span class="swatch ph-host" style="background:${c.hex}">${i.photo ? phImg(i.id) : ''}</span>`;
+  const view = ` data-view="${escapeHtml(i.id)}" role="button" tabindex="0" aria-label="${i.photo ? 'View' : 'Add'} photo of ${escapeHtml(i.name)}"`;
+  if (i.washAfter == null) return `<span class="ring none"${view}>${inner}</span>`;
   const p = Math.min(100, Math.round(i.wearsSinceWash / i.washAfter * 100));
   const rc = p >= 100 ? 'var(--bad)' : p >= 66 ? 'var(--ring-warn)' : 'var(--ring-ok)';
-  return `<span class="ring" style="--rc:${rc}" data-p="${p}"><span class="swatch" style="background:${c.hex}"></span></span>`;
+  return `<span class="ring" style="--rc:${rc}" data-p="${p}"${view}>${inner}</span>`;
 }
 function closetRowHtml(i) {
   const c = colorOf(i.color), dirty = isDirty(i);
@@ -2717,6 +2860,7 @@ function renderWardrobe() {
   if (clean.length) html += `<ul class="items">${clean.map(closetRowHtml).join('')}</ul>`;
   el.innerHTML = html;
   animateRings(el);
+  hydratePhotos(el);
 }
 /* Safe deletion: first tap arms the button, second tap within 4s deletes. */
 function onClosetClick(e) {
@@ -2724,6 +2868,8 @@ function onClosetClick(e) {
   const wash = e.target.closest('[data-wash]');
   if (wash) { const it = find(wash.dataset.wash); if (it) washItems([it], 'wash'); return; }
   if (e.target.closest('#btnWashAll')) { washItems(dirtyItems(), 'wash'); return; }
+  const vw = e.target.closest('[data-view]');
+  if (vw) { openViewer(vw.dataset.view); return; }
   const rn = e.target.closest('[data-rename]');
   if (rn) { renameItem(find(rn.dataset.rename)); return; }
   const tw = e.target.closest('[data-tolaundry]');
@@ -2830,13 +2976,15 @@ function currentLabels() {
 function renderHistory() {
   const list = state.history.slice(-HISTORY_LIMIT).reverse();
   $('#recentCard').classList.toggle('hidden', !list.length);
+  setTimeout(() => hydratePhotos($('#historyList')), 0);      // the list is drawn just below; fill in the photos right after
   $('#historyList').innerHTML = list.map(h => {
     const sn = h.snapshot || {};
     const parts = ['hoodie', 'jacket', 'top', 'bottom', 'belt', 'shoes'].map(r => sn[r]).filter(Boolean);
     const d = new Date(h.createdAt);
     const badge = h.rating === 'good' ? '<span class="chip" style="color:var(--good)">Good</span>'
       : h.rating === 'bad' ? '<span class="chip" style="color:var(--bad)">Bad</span>' : '<span class="chip">Not rated</span>';
-    return `<li><div class="dots">${parts.map(p => `<span class="swatch" style="background:${p.colorHex}"></span>`).join('')}</div>
+    return `<li><div class="dots">${parts.map(p => { const live = state.wardrobe.find(i => i.id === p.id); return live && live.photo
+      ? `<span class="swatch ph-host" style="background:${p.colorHex}">${phImg(p.id)}</span>` : `<span class="swatch" style="background:${p.colorHex}"></span>`; }).join('')}</div>
       <div class="grow small"><div>${parts.map(p => escapeHtml(p.name)).join(' · ')}</div>
       <div class="muted">${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${escapeHtml(ctxLabel(h.context))}</div></div>${badge}</li>`;
   }).join('');
@@ -2914,8 +3062,8 @@ const TAB_ORDER = ['wardrobe', 'today', 'data'];
 function switchTab(name, fromPop) {
   const prevTab = currentTab;
   const st = history.state || {};
-  const hadOverlay = !$('#colourSheet').classList.contains('hidden') || !$('#dialog').classList.contains('hidden') || badDialogOpen() || placeDialogOpen();
-  closeColourSheet(true); closeDialog(true); closeBadDialog(true); closePlaceDialog(true);
+  const hadOverlay = !$('#colourSheet').classList.contains('hidden') || !$('#dialog').classList.contains('hidden') || badDialogOpen() || placeDialogOpen() || viewerOpen();
+  closeColourSheet(true); closeDialog(true); closeBadDialog(true); closePlaceDialog(true); closeViewer(true);
   if (!fromPop) {
     if (baseTab === null) { baseTab = name; history.replaceState({ tab: name, base: true }, ''); }
     else if (hadOverlay && st.overlay) history.replaceState({ tab: name }, '');
@@ -3188,13 +3336,14 @@ function init() {
     const m = { mixH: 'h', mixL: 'l', mixS: 's' }[e.target.id];
     if (m) { mix[m] = +e.target.value; updateMix(); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeColourSheet(); closeDialog(); closeBadDialog(); closePlaceDialog(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeColourSheet(); closeDialog(); closeBadDialog(); closePlaceDialog(); closeViewer(); } });
   window.addEventListener('popstate', (e) => {
     if (!$('#updateDialog').classList.contains('hidden')) { history.pushState({ overlay: true, tab: currentTab }, ''); return; }
     if (!$('#colourSheet').classList.contains('hidden')) return closeColourSheet(true);
     if (!$('#dialog').classList.contains('hidden')) return closeDialog(true);
     if (badDialogOpen()) return closeBadDialog(true);
     if (placeDialogOpen()) return closePlaceDialog(true);
+    if (viewerOpen()) return closeViewer(true);
     const t = (e.state && e.state.tab) || baseTab;
     if (t && t !== currentTab) switchTab(t, true);
   });

@@ -1,6 +1,6 @@
 # Photos: the plan, in plain words
 
-**Status: Steps 1 and 2 of 5 are built. You can add an item with a photo, but photos do not show in the closet or on the outfit card yet (that is Step 3).** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
+**Status: Steps 1, 2 and 3 of 5 are built. You can add an item with a photo, and the photo now shows in the closet, on the outfit card and in recent outfits. Next: backups with photos (Step 4) and tidy-up (Step 5).** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
 
 Part of problem **#1** in [PROBLEMS.md](PROBLEMS.md): "I can't tell which of my black shirts the app means."
 
@@ -125,7 +125,7 @@ For each step I will tell you **what we're doing and why before I start**, and *
   *What you can try:* run one command and see "all tests passed".
 - [x] **Step 2: adding an item with a photo. DONE.** The new add flow, automatic names, type buttons, "keep adding" mode.
   *What you can try:* add three items with no typing.
-- [ ] **Step 3: showing photos.** Closet, outfit card, recent outfits, big photo view, add a photo to an old item.
+- [x] **Step 3: showing photos. DONE.** Closet, outfit card, recent outfits, big photo view, add a photo to an old item.
   *What you can try:* see your real shirts on the outfit card.
 - [ ] **Step 4: backups.** Photos inside the backup file; safe import.
   *What you can try:* download a backup, clear everything, import it, and see your photos come back.
@@ -155,6 +155,17 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - Saving puts the photo in storage first and removes it again if the item cannot be saved. Deleting an item deletes its photo; "Delete all data" deletes all photos.
 - A colour read from a photo snaps to a preset colour when it is very close, otherwise it is kept as a custom colour.
 - Tested on a real phone over USB (see tools/README.md) with fake photos: numbering, double tap, missing type, stripes, white-on-white, a text file instead of a picture, no-photo path, rename, delete, delete-all. The real camera test is done by hand.
+
+---
+
+## Step 3: what was built
+
+- **My Closet:** the round picture next to each item (inside the wear ring) is the photo; items without one still show their colour.
+- **Outfit card:** each piece is a photo tile with the name on top (the photo is darkened a little so the words stay readable). Pieces without a photo stay colour tiles.
+- **Recent outfits:** small photo thumbnails instead of colour dots.
+- **Photo viewer:** tap any photo (or any piece on the card, or any ring in the closet) to see it big. There you can **take a new photo**, **choose from gallery**, or **remove** it. Tapping an item with no photo opens the same viewer, which is how you add photos to items you already have. The phone's Back key closes it.
+- **Safe by design:** the picture area starts as the item's colour and the photo fades in when loaded (no jumping); a missing photo falls back to the colour; a swipe on the outfit card is never mistaken for a tap.
+- Tested on a real phone over USB: photos in all three places, the viewer, remove, add, Back key, swipe, a missing photo, and no hidden errors.
 
 ---
 
