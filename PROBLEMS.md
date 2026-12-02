@@ -4,7 +4,7 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 
 | # | Problem | Status |
 |---|---------|--------|
-| 1 | Can't tell which item the app means (several "black shirts") | 📝 Designed in [PHOTOS.md](PHOTOS.md), not built yet |
+| 1 | Can't tell which item the app means (several "black shirts") | 🚧 Photos: step 1 of 5 built, see [PHOTOS.md](PHOTOS.md) |
 | 2 | Back gesture/button closes the installed app | ✅ Done (check on phone) |
 | 3 | No dark mode | ✅ Done (check on phone) |
 | 4 | People dress for where they're going, not the weather where they are | ✅ Built: "Where to?" places, one feel each (check on phone) |

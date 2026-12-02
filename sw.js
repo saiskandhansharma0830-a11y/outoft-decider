@@ -1,9 +1,10 @@
 /* Outfit Decider service worker: makes the app open instantly and work offline.
    Bump CACHE_VERSION whenever any cached file changes, so phones fetch the new copies. */
-const CACHE_VERSION = 'outfit-decider-v11';
+const CACHE_VERSION = 'outfit-decider-v12';
 const APP_SHELL = [
   './',
   './index.html',
+  './photos.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -35,6 +36,10 @@ self.addEventListener('fetch', (event) => {
 
   // Pages: network first (so updates arrive), fall back to the cached copy when offline.
   if (req.mode === 'navigate') {
+    // Only the app's own page is saved as the offline copy. Any other page on this site (like the photo lab test page)
+    // is left alone, otherwise opening it would replace the app's offline copy with that page.
+    const path = new URL(req.url).pathname;
+    if (!(path.endsWith('/') || path.endsWith('/index.html'))) return;
     event.respondWith(
       fetch(req)
         .then((res) => {

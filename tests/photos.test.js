@@ -1,0 +1,162 @@
+/* Tests for photos.js. Run from the project folder:   node tests/photos.test.js
+
+   A "test" is a small program that checks our code gives the right answer, so if a later change breaks something
+   we find out right away instead of on your phone. Here we make FAKE pictures (a navy shirt on a white bed, a white
+   shirt on a white sheet, stripes, shadows, noise...) and check the colour reader gets them right. */
+const path = require('path'), fs = require('fs'), vm = require('vm');
+const Photos = require(path.join(__dirname, '..', 'photos.js'));
+const { rgbToOklab } = Photos._color;
+
+let failures = 0, count = 0;
+const check = (name, ok, extra) => { count++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '   ' + extra : '')); if (!ok) failures++; };
+const hexToRgb = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const lab = (hex) => rgbToOklab(...hexToRgb(hex));
+const colourGap = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+
+/* ---- fake pictures ---- */
+let seed = 1;
+const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+/* A picture w x h with a background colour and a garment shape. paint(x, y) -> [r,g,b] inside the garment, or null for background. */
+function picture(w, h, bgHex, paint, opts = {}) {
+  const d = new Uint8ClampedArray(w * h * 4), bg = hexToRgb(bgHex);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    let px = paint(x, y) || bg;
+    if (opts.noise) px = px.map(v => v + (rnd() - 0.5) * 2 * opts.noise);
+    d[i] = px[0]; d[i + 1] = px[1]; d[i + 2] = px[2]; d[i + 3] = (opts.transparentBg && px === bg) ? 0 : 255;
+  }
+  return d;
+}
+const shirt = (w, h, hex, dx = 0) => (x, y) => {                // an oval garment in the middle
+  const nx = (x - w / 2 - dx * w) / (w * 0.32), ny = (y - h / 2) / (h * 0.38);
+  return nx * nx + ny * ny <= 1 ? hexToRgb(hex) : null;
+};
+const W = 64, H = 64;
+
+/* ---- colour reading ---- */
+{
+  let r = Photos.extractColour(picture(W, H, '#f5f5f2', shirt(W, H, '#1d2a47')), W, H);
+  check('navy shirt on a white bed -> navy', r.hex && colourGap(r.hex, '#1d2a47') < 0.05 && r.level === 'high', `got ${r.hex}, ${r.level} (${r.confidence})`);
+
+  r = Photos.extractColour(picture(W, H, '#d6c2a1', shirt(W, H, '#c73a2e')), W, H);
+  check('red shirt on a beige floor -> red', colourGap(r.hex, '#c73a2e') < 0.05 && r.level === 'high', `got ${r.hex}`);
+
+  r = Photos.extractColour(picture(W, H, '#ffffff', shirt(W, H, '#d6c2a1')), W, H);
+  check('beige shirt on white is NOT mistaken for background', colourGap(r.hex, '#d6c2a1') < 0.05, `got ${r.hex}`);
+
+  r = Photos.extractColour(picture(W, H, '#f7f7f5', shirt(W, H, '#f2f2f0')), W, H);
+  check('white shirt on a white sheet -> white, but asks (low confidence)', colourGap(r.hex, '#f2f2f0') < 0.05 && r.level === 'low' && r.flags.includes('matches-background'), `got ${r.hex}, ${r.level}, ${r.flags}`);
+
+  // A shadow makes the left side of the garment darker.
+  const shadowed = (x, y) => { const p = shirt(W, H, '#141414')(x, y); return p; };
+  const blackShadow = picture(W, H, '#8c8f93', (x, y) => { const p = shirt(W, H, '#2a2a2a')(x, y); return p ? p.map(v => v * (0.6 + 0.4 * x / W)) : null; });
+  r = Photos.extractColour(blackShadow, W, H);
+  check('black shirt with a shadow on a grey carpet -> still very dark', r.hex && lab(r.hex)[0] < 0.35, `got ${r.hex}`);
+
+  // Stripes: left half green, right half white. The reader should offer both.
+  const stripes = picture(W, H, '#8c8f93', (x, y) => { const p = shirt(W, H, '#2f8a55')(x, y); return p ? (x < W / 2 ? hexToRgb('#2f8a55') : hexToRgb('#ffffff')) : null; });
+  r = Photos.extractColour(stripes, W, H);
+  check('striped shirt -> offers both colours and asks', r.candidates.length >= 2 && r.level === 'low' && r.flags.includes('multi-colour')
+    && r.candidates.some(c => colourGap(c, '#2f8a55') < 0.07) && r.candidates.some(c => colourGap(c, '#ffffff') < 0.07), `candidates ${r.candidates}`);
+
+  r = Photos.extractColour(picture(W, H, '#f5f5f2', shirt(W, H, '#1d2a47'), { noise: 12 }), W, H);
+  check('grainy photo (noise) still reads navy', colourGap(r.hex, '#1d2a47') < 0.06, `got ${r.hex}`);
+
+  r = Photos.extractColour(picture(W, H, '#f5f5f2', shirt(W, H, '#1d2a47', 0.1)), W, H);
+  check('garment a little off-centre still works', colourGap(r.hex, '#1d2a47') < 0.06, `got ${r.hex}`);
+
+  r = Photos.extractColour(picture(W, H, '#336699', () => null), W, H);
+  check('one plain colour everywhere -> that colour, no crash', colourGap(r.hex, '#336699') < 0.04, `got ${r.hex}`);
+
+  r = Photos.extractColour(picture(W, H, '#ffffff', shirt(W, H, '#c73a2e'), { transparentBg: true }), W, H);
+  check('see-through background is ignored', colourGap(r.hex, '#c73a2e') < 0.05, `got ${r.hex}`);
+
+  const a = Photos.extractColour(picture(W, H, '#f5f5f2', shirt(W, H, '#1d2a47')), W, H);
+  const b = Photos.extractColour(picture(W, H, '#f5f5f2', shirt(W, H, '#1d2a47')), W, H);
+  check('same picture twice -> exactly the same answer', JSON.stringify(a) === JSON.stringify(b));
+
+  const t0 = Date.now();
+  r = Photos.extractColour(picture(640, 480, '#f5f5f2', shirt(640, 480, '#1d2a47')), 640, 480);
+  check('a big 640x480 picture works and is quick', colourGap(r.hex, '#1d2a47') < 0.05 && Date.now() - t0 < 1500, `${Date.now() - t0} ms`);
+
+  const junk = [[null, 0, 0], [new Uint8ClampedArray(0), 10, 10], [new Uint8ClampedArray(8), 4, 4], [new Uint8ClampedArray(4), 1, 1], [undefined, 5, 5]];
+  check('bad input never crashes', junk.every(([d, w, h]) => { const x = Photos.extractColour(d, w, h); return x.hex === null && x.flags.includes('no-pixels'); }));
+}
+
+/* ---- storage (using a pretend drawer, since Node has no browser storage) ---- */
+(async () => {
+  const blob = (n) => new Blob([new Uint8Array(n)], { type: 'image/jpeg' });
+  const photo = (hex) => ({ ok: true, full: blob(2000), thumb: blob(300), w: 640, h: 480, bytes: 2300, hex: hex || '#1d2a47' });
+  Photos._setAdapter(Photos._memoryAdapter());
+
+  check('storage says it is ready', (await Photos.ready()) === true);
+  let r = await Photos.put('item1', photo());
+  check('save a photo', r.ok === true);
+  let rec = await Photos.get('item1');
+  check('load it back (sizes, colour, thumb and full)', rec && rec.w === 640 && rec.h === 480 && rec.hex === '#1d2a47' && rec.full.size === 2000 && rec.thumb.size === 300);
+  check('a photo that was never saved loads as nothing', (await Photos.get('nope')) === null);
+
+  await Photos.put('item1', photo('#ff0000'));
+  rec = await Photos.get('item1');
+  check('saving again replaces the old photo', rec.hex === '#ff0000');
+
+  await Photos.put('item2', photo()); await Photos.put('item3', photo());
+  const removed = await Photos.sweep(['item1', 'item3']);
+  check('tidy-up removes photos whose item is gone, keeps the rest', removed === 1 && (await Photos.get('item2')) === null && (await Photos.get('item1')) && (await Photos.get('item3')));
+
+  r = await Photos.remove('item1');
+  check('delete one photo', r.ok && (await Photos.get('item1')) === null);
+  r = await Photos.clear();
+  check('delete all photos', r.ok && (await Photos.get('item3')) === null);
+
+  // A drawer that is full
+  const full = Photos._memoryAdapter();
+  full.put = async () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; };
+  Photos._setAdapter(full);
+  r = await Photos.put('x', photo());
+  check('storage full -> clear "quota" answer, no crash', r.ok === false && r.reason === 'quota');
+
+  // No drawer at all (like some private-browsing modes)
+  Photos._setAdapter(null);
+  r = await Photos.put('x', photo());
+  check('no storage available -> "unsupported", no crash', r.ok === false && r.reason === 'unsupported' && (await Photos.get('x')) === null);
+  check('process() outside a browser -> "unsupported", no crash', (await Photos.process({ type: 'image/jpeg', size: 10 })).reason === 'unsupported');
+
+  // Bad input to put
+  Photos._setAdapter(Photos._memoryAdapter());
+  check('put with bad input is refused politely', (await Photos.put(null, photo())).ok === false && (await Photos.put('a', null)).ok === false && (await Photos.put('a', {})).ok === false);
+
+  // Temporary web addresses are limited (a small "recently used" list)
+  let made = 0, revoked = 0;
+  const realCreate = URL.createObjectURL, realRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = () => 'blob:fake-' + (++made); URL.revokeObjectURL = () => { revoked++; };
+  for (let i = 0; i < 70; i++) { await Photos.put('p' + i, photo()); await Photos.url('p' + i, 'thumb'); }
+  check('only 60 temporary photo addresses stay open; older ones are let go', made === 70 && revoked === 10, `made ${made}, let go ${revoked}`);
+  const again = await Photos.url('p69', 'thumb');
+  check('asking again for a recent photo reuses its address', again === 'blob:fake-70' && made === 70);
+  await Photos.remove('p69');
+  check('deleting a photo lets go of its address', revoked === 11);
+  URL.createObjectURL = realCreate; URL.revokeObjectURL = realRevoke;
+
+  /* ---- the items in index.html keep their photo info ---- */
+  const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+  const noop = () => {}; const store = new Map();
+  const ctx = { console, setTimeout, requestAnimationFrame: noop, performance: { now: () => 0 },
+    localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k), key: () => null, get length() { return store.size; } },
+    document: { addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], body: { classList: { add: noop, remove: noop, toggle: noop } }, documentElement: {} },
+    navigator: {}, matchMedia: () => ({ matches: false }), history: { state: null, pushState: noop, replaceState: noop }, location: { protocol: 'http:' },
+    addEventListener: noop, scrollTo: noop, URL, Blob, File: function () {}, FileReader: function () {}, confirm: () => true };
+  ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(src + '\n;globalThis.T = { sanitizeItem, SCHEMA_VERSION, MIGRATIONS };', ctx);
+  const T = ctx.T;
+  const base = { id: 'i1', name: 'Navy T-shirt', type: 'tshirt', color: 'navy', createdAt: '2026-01-01T00:00:00Z' };
+  let it = T.sanitizeItem({ ...base, photo: { v: 1, w: 480, h: 640, hex: '#1D2A47' } });
+  check('an item keeps its photo info (and tidies the colour code)', it.photo && it.photo.w === 480 && it.photo.h === 640 && it.photo.hex === '#1d2a47' && it.photo.v === 1, JSON.stringify(it.photo));
+  check('an item with no photo gets photo: null', T.sanitizeItem(base).photo === null);
+  check('nonsense photo info is dropped, the item survives', ['x', 5, { w: -1, h: 4 }, { w: 99999, h: 10 }, []].every(p => { const s = T.sanitizeItem({ ...base, photo: p }); return s && s.photo === null; }));
+  check('a bad colour code inside photo info is dropped, photo kept', T.sanitizeItem({ ...base, photo: { w: 10, h: 10, hex: 'red' } }).photo.hex === null);
+  check('schema version moved up and has an empty upgrade step', T.SCHEMA_VERSION === 6 && typeof T.MIGRATIONS[5] === 'function');
+
+  console.log(`\n${count - failures}/${count} checks passed` + (failures ? `  (${failures} FAILED)` : ''));
+  process.exit(failures ? 1 : 0);
+})();

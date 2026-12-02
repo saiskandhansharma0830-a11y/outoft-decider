@@ -1,6 +1,6 @@
 # Photos: the plan, in plain words
 
-**Status: planned, not built yet.** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
+**Status: Step 1 of 5 is built (the code engine for photos). You cannot see photos in the app yet.** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
 
 Part of problem **#1** in [PROBLEMS.md](PROBLEMS.md): "I can't tell which of my black shirts the app means."
 
@@ -120,7 +120,7 @@ The photo code is long. Putting it in `index.html` would make that file huge and
 
 For each step I will tell you **what we're doing and why before I start**, and **what you can see or try after**.
 
-- [ ] **Step 1: the foundation.** Create `photos.js`: save, load and delete a photo; shrink it; read its colour. Plus tests with fake pictures.
+- [x] **Step 1: the foundation. DONE.** Create `photos.js`: save, load and delete a photo; shrink it; read its colour. Plus tests with fake pictures.
   *You'll learn:* what a test is and why we test the colour-reading with fake pictures first.
   *What you can try:* run one command and see "all tests passed".
 - [ ] **Step 2: adding an item with a photo.** The new add flow, automatic names, type buttons, "keep adding" mode.
@@ -132,6 +132,16 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - [ ] **Step 5: tidy-up.** Handle "storage full" and "private mode", speed, and a final check on a real phone.
 
 **Checking on a real phone:** the tests and my screen previews can't be a real phone, so the final step always includes a short checklist for you to try on yours: take a photo, add 5 items, turn on airplane mode, and restore a backup.
+
+---
+
+## Step 1: what was built
+
+- `photos.js`: reads a colour from a picture; shrinks photos (about 640 px, 20-60 KB, plus a tiny thumbnail); saves, loads and deletes them in the big drawer; tidies up leftovers; handles "storage full" and "no storage" politely.
+- `photos-lab.html`: a test page (open it at the app address + `/photos-lab.html`) with a self-check and a try-a-real-photo button. It never touches your closet.
+- Items can now carry photo info (`photo`), and the saved-data version is 6 (an empty upgrade step, because nothing needed rewriting).
+- The offline helper now knows about `photos.js` and no longer saves other pages (like the lab) as the app's offline copy.
+- Tests: `node tests/photos.test.js` (33 checks, fake pictures) and `node tests/sw.test.js` (9 checks, fake internet).
 
 ---
 

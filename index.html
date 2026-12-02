@@ -660,6 +660,7 @@ body.sheet-open { overflow: hidden; }
 
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="photos.js"></script>
 <script>
 'use strict';
 /* =====================================================================
@@ -671,7 +672,7 @@ body.sheet-open { overflow: hidden; }
 /* ---------------------------------------------------------------------
    1. Constants & reference data
    --------------------------------------------------------------------- */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const ENGINE_VERSION = 'rules-7.0';
 const KEYS = {
   meta: 'outfitDecider.meta',
@@ -1045,6 +1046,9 @@ const MIGRATIONS = {
   // v4 → v5: places replace weather, and outfits can have a jacket and a belt. Nothing in stored data
   // needs rewriting: older records keep their own weather/occasion context and simply have no jacket or belt.
   4: (s) => s,
+  // v5 → v6: items may carry optional photo info ({ v, w, h, hex }). The pictures themselves live in photos.js's
+  // own storage, so nothing in the saved data needs rewriting.
+  5: (s) => s,
 };
 function migrateData(data, fromVersion) {
   let v = fromVersion;
@@ -1087,7 +1091,15 @@ const state = {
   session: null,   // { contextKey, ranked:[], shownKeys:Set, cursor, current }
 };
 
-/* Stored item shape (schema v2): { id, name, type, color, createdAt }. */
+/* Photo info kept on an item: { v, w, h, hex } or null. The picture itself is stored by photos.js under the item's id.
+   Anything that does not look right is dropped, so a broken value can never break the item. */
+function sanitizePhoto(p) {
+  if (!p || typeof p !== 'object') return null;
+  const w = Math.round(Number(p.w)), h = Math.round(Number(p.h));
+  if (!(w > 0 && h > 0 && w <= 4096 && h <= 4096)) return null;
+  return { v: 1, w, h, hex: typeof p.hex === 'string' && HEX_RE.test(p.hex) ? p.hex.toLowerCase() : null };
+}
+/* Stored item shape: { id, name, type, color, createdAt, laundry fields, photo }. */
 function sanitizeItem(raw) {
   if (!raw || typeof raw !== 'object' || !TYPE_MAP[raw.type]) return null;
   const name = String(raw.name || '').trim().slice(0, 60);
@@ -1103,6 +1115,7 @@ function sanitizeItem(raw) {
     wearsSinceWash: Math.max(0, parseInt(raw.wearsSinceWash, 10) || 0),
     lastWornAt: raw.lastWornAt || null,
     lastWashedAt: raw.lastWashedAt || null,
+    photo: sanitizePhoto(raw.photo),
   };
 }
 function sanitizeWashAfter(v, type) {

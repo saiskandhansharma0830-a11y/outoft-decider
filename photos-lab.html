@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Photo lab</title>
+<style>
+  :root { --bg: #fff; --card: #f5f5f7; --text: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --ok: #1f7a3a; --bad: #c4321f; --accent: #0071e3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #1c1c1e; --text: #f5f5f7; --muted: #a1a1a6; --line: #38383a; --ok: #34c759; --bad: #ff6b5e; --accent: #0a84ff; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 16px 16px 60px; max-width: 560px; margin-inline: auto; }
+  h1 { font-size: 1.5rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.0625rem; margin: 0 0 8px; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); font-size: .9375rem; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; margin: 14px 0; }
+  button, .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 18px; border: 0; border-radius: 12px;
+    background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; margin: 4px 6px 4px 0; }
+  button.plain { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  button:disabled { opacity: .4; }
+  input[type=file] { display: none; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .sw { width: 52px; height: 52px; border-radius: 12px; border: 1px solid var(--line); }
+  .sws { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  img { max-width: 100%; border-radius: 12px; border: 1px solid var(--line); display: block; }
+  .pass { color: var(--ok); font-weight: 600; } .fail { color: var(--bad); font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: .9375rem; }
+  td { padding: 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; } td:first-child { color: var(--muted); width: 46%; }
+  #log { font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>Photo lab</h1>
+<p class="muted">A test page for the photo code (Step 1). Nothing here changes your closet, and nothing is uploaded. Your photo stays on this device.</p>
+<p class="muted"><a href="./" style="color:var(--accent)">← Back to the app</a></p>
+
+<div class="card">
+  <h2>1. Quick self-check (no photo needed)</h2>
+  <p class="muted">Makes three fake pictures (a navy shirt on a white bed, a red shirt on a beige floor, a white shirt on a white sheet), shrinks them, reads their colour and saves/loads/deletes them in this device's photo storage. It checks everything works on <b>this</b> phone.</p>
+  <button id="btnCheck">Run self-check</button>
+  <div id="checkOut"></div>
+</div>
+
+<div class="card">
+  <h2>2. Try a real photo</h2>
+  <p class="muted">Take a picture of a piece of clothing (or choose one from your gallery). Just the clothes, please.</p>
+  <label class="btn" for="file">Take or choose a photo</label>
+  <input id="file" type="file" accept="image/*" capture="environment">
+  <div id="result"></div>
+</div>
+
+<div class="card">
+  <h2>3. Photo storage</h2>
+  <button class="plain" id="btnSave" disabled>Save this photo</button>
+  <button class="plain" id="btnLoad" disabled>Load it back</button>
+  <button class="plain" id="btnDelete" disabled>Delete it</button>
+  <button class="plain" id="btnSpace">How much space?</button>
+  <div id="storeOut" class="muted"></div>
+</div>
+
+<div class="card"><h2>Log</h2><div id="log">Ready.</div></div>
+
+<script src="photos.js"></script>
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const LAB_ID = 'photo-lab-test';       // the lab only ever touches this one test photo
+  let current = null;
+  const log = (t) => { $('#log').textContent += '\n' + new Date().toLocaleTimeString() + '  ' + t; };
+  const kb = (n) => (n / 1024).toFixed(1) + ' KB';
+  const mb = (n) => n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  const swatch = (hex) => `<div class="sw" style="background:${hex}" title="${hex}"></div>`;
+  const friendly = { 'matches-background': 'The shirt looks the same colour as the background, so I am less sure.', 'multi-colour': 'This looks multi-coloured (a print or stripes). Pick the main colour.', 'no-pixels': 'I could not read any colour.' };
+  const reasons = { unsupported: 'This browser cannot do that here.', 'not-image': 'That file is not a picture.', 'too-big': 'That file is too big.', 'decode-failed': 'I could not open that picture.', quota: 'The phone storage is full.', error: 'Something went wrong.' };
+
+  function show(r, srcFile) {
+    if (!r.ok) { $('#result').innerHTML = `<p class="fail">Could not use that photo: ${reasons[r.reason] || r.reason}</p>`; return; }
+    const full = URL.createObjectURL(r.full), thumb = URL.createObjectURL(r.thumb);
+    const notes = (r.flags || []).map(f => friendly[f]).filter(Boolean).join(' ');
+    $('#result').innerHTML = `
+      <div class="row" style="margin-top:12px">
+        <div><img src="${full}" width="${Math.min(r.w, 220)}" alt="shrunk photo"><p class="muted">Stored copy</p></div>
+        <div><img src="${thumb}" alt="thumbnail" style="max-width:96px"><p class="muted">List copy</p></div>
+      </div>
+      <table>
+        <tr><td>Original size</td><td>${srcFile ? mb(srcFile.size) : '-'}</td></tr>
+        <tr><td>Stored size</td><td><b>${kb(r.full.size)}</b> + ${kb(r.thumb.size)} thumbnail (${r.w} × ${r.h} px)</td></tr>
+        <tr><td>Colour I read</td><td><b>${r.hex}</b></td></tr>
+        <tr><td>How sure</td><td>${Math.round(r.confidence * 100)}% (${r.level === 'high' ? 'sure enough to just say "looks like this"' : 'I would ask you to confirm'})</td></tr>
+      </table>
+      <div class="sws">${r.candidates.map(swatch).join('')}</div>
+      <p class="muted">${notes}</p>`;
+  }
+
+  $('#file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    $('#result').innerHTML = '<p class="muted">Reading the photo…</p>';
+    const t0 = performance.now();
+    const r = await Photos.process(f);
+    log(`process(): ${r.ok ? 'ok' : 'failed (' + r.reason + ')'} in ${Math.round(performance.now() - t0)} ms`);
+    show(r, f);
+    current = r.ok ? r : null;
+    for (const id of ['#btnSave']) $(id).disabled = !current;
+    e.target.value = '';
+  });
+
+  $('#btnSave').onclick = async () => {
+    const r = await Photos.put(LAB_ID, current);
+    $('#storeOut').textContent = r.ok ? 'Saved in photo storage.' : 'Could not save: ' + (reasons[r.reason] || r.reason);
+    log('put(): ' + JSON.stringify(r));
+    $('#btnLoad').disabled = $('#btnDelete').disabled = !r.ok;
+  };
+  $('#btnLoad').onclick = async () => {
+    const rec = await Photos.get(LAB_ID);
+    if (!rec) { $('#storeOut').textContent = 'Nothing saved.'; return; }
+    const u = await Photos.url(LAB_ID, 'full');
+    $('#storeOut').innerHTML = `Loaded it back: ${rec.w} × ${rec.h}, ${kb(rec.full.size)}, colour ${rec.hex}.<br><img src="${u}" style="max-width:160px;margin-top:8px" alt="loaded photo">`;
+    log('get()/url(): loaded ' + kb(rec.full.size));
+  };
+  $('#btnDelete').onclick = async () => {
+    const r = await Photos.remove(LAB_ID);
+    $('#storeOut').textContent = r.ok ? 'Deleted from photo storage.' : 'Could not delete.';
+    log('remove(): ' + JSON.stringify(r));
+    $('#btnLoad').disabled = true;
+  };
+  $('#btnSpace').onclick = async () => {
+    const e = await Photos.estimate();
+    $('#storeOut').textContent = e.quota ? `This site uses ${mb(e.usage)} of about ${mb(e.quota)} the browser allows.` : 'This browser does not say.';
+    log('estimate(): ' + JSON.stringify(e));
+  };
+
+  /* ---- the self-check: fake pictures drawn on a canvas, turned into real image files ---- */
+  function fakePhoto(bg, garment, w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.fillStyle = garment; g.beginPath(); g.ellipse(w / 2, h / 2, w * 0.32, h * 0.38, 0, 0, Math.PI * 2); g.fill();
+    return new Promise(res => c.toBlob(b => res(new File([b], 'fake.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.92));
+  }
+  const gap = (a, b) => { const p = Photos._color.rgbToOklab(...[1, 3, 5].map(i => parseInt(a.slice(i, i + 2), 16))), q = Photos._color.rgbToOklab(...[1, 3, 5].map(i => parseInt(b.slice(i, i + 2), 16))); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+  $('#btnCheck').onclick = async () => {
+    const out = $('#checkOut'); out.innerHTML = '<p class="muted">Running…</p>';
+    const rows = [];
+    const row = (name, ok, extra) => rows.push(`<tr><td>${name}</td><td class="${ok ? 'pass' : 'fail'}">${ok ? 'PASS' : 'FAIL'} <span class="muted">${extra || ''}</span></td></tr>`);
+    try {
+      row('Photo storage available', await Photos.ready());
+      const cases = [['Navy shirt on white bed', '#f5f5f2', '#1d2a47', 'high'], ['Red shirt on beige floor', '#d6c2a1', '#c73a2e', 'high'], ['White shirt on white sheet', '#f7f7f5', '#f2f2f0', 'low']];
+      for (const [name, bg, gm, level] of cases) {
+        const file = await fakePhoto(bg, gm, 1600, 1200);            // a big picture, like a phone photo
+        const t0 = performance.now(); const r = await Photos.process(file); const ms = Math.round(performance.now() - t0);
+        if (!r.ok) { row(name, false, r.reason); continue; }
+        const small = r.full.size <= 60 * 1024 && r.thumb.size <= 12 * 1024 && Math.max(r.w, r.h) <= 640;
+        row(name + ': shrinks', small, `${mb(file.size)} → ${kb(r.full.size)} + ${kb(r.thumb.size)}, ${ms} ms`);
+        row(name + ': colour', gap(r.hex, gm) < 0.06 && r.level === level, `read ${r.hex}, wanted ${gm}, ${r.level}`);
+        const put = await Photos.put('lab-selfcheck', r); const rec = await Photos.get('lab-selfcheck');
+        row(name + ': save and load', put.ok && rec && rec.full.size === r.full.size);
+        await Photos.remove('lab-selfcheck');
+        row(name + ': delete', (await Photos.get('lab-selfcheck')) === null);
+      }
+      row('Not-a-picture file is refused', (await Photos.process(new File(['hello'], 'x.txt', { type: 'text/plain' }))).reason === 'not-image');
+    } catch (e) { row('Unexpected error', false, e.message); }
+    const allOk = !rows.some(r => r.includes('class="fail"'));
+    out.innerHTML = `<p class="${allOk ? 'pass' : 'fail'}" style="margin-top:12px">${allOk ? 'All checks passed on this device.' : 'Some checks failed. Please send me a screenshot.'}</p><table>${rows.join('')}</table>`;
+    log('self-check: ' + (allOk ? 'all passed' : 'some failed'));
+  };
+})();
+</script>
+</body>
+</html>
