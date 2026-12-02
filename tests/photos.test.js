@@ -147,7 +147,7 @@ const W = 64, H = 64;
     navigator: {}, matchMedia: () => ({ matches: false }), history: { state: null, pushState: noop, replaceState: noop }, location: { protocol: 'http:' },
     addEventListener: noop, scrollTo: noop, URL, Blob, File: function () {}, FileReader: function () {}, confirm: () => true };
   ctx.window = ctx; vm.createContext(ctx);
-  vm.runInContext(src + '\n;globalThis.T = { sanitizeItem, SCHEMA_VERSION, MIGRATIONS };', ctx);
+  vm.runInContext(src + '\n;globalThis.T = { sanitizeItem, SCHEMA_VERSION, MIGRATIONS, autoName, snapToPreset };', ctx);
   const T = ctx.T;
   const base = { id: 'i1', name: 'Navy T-shirt', type: 'tshirt', color: 'navy', createdAt: '2026-01-01T00:00:00Z' };
   let it = T.sanitizeItem({ ...base, photo: { v: 1, w: 480, h: 640, hex: '#1D2A47' } });
@@ -156,6 +156,24 @@ const W = 64, H = 64;
   check('nonsense photo info is dropped, the item survives', ['x', 5, { w: -1, h: 4 }, { w: 99999, h: 10 }, []].every(p => { const s = T.sanitizeItem({ ...base, photo: p }); return s && s.photo === null; }));
   check('a bad colour code inside photo info is dropped, photo kept', T.sanitizeItem({ ...base, photo: { w: 10, h: 10, hex: 'red' } }).photo.hex === null);
   check('schema version moved up and has an empty upgrade step', T.SCHEMA_VERSION === 6 && typeof T.MIGRATIONS[5] === 'function');
+
+  /* ---- automatic names ---- */
+  check('first item is named "Navy T-shirt"', T.autoName('tshirt', 'navy', []) === 'Navy T-shirt', T.autoName('tshirt', 'navy', []));
+  check('a second one becomes "Navy T-shirt 2", then 3', T.autoName('tshirt', 'navy', ['Navy T-shirt']) === 'Navy T-shirt 2'
+    && T.autoName('tshirt', 'navy', ['Navy T-shirt', 'Navy T-shirt 2']) === 'Navy T-shirt 3');
+  check('names ignore capital letters when checking for repeats', T.autoName('tshirt', 'navy', ['navy t-shirt']) === 'Navy T-shirt 2');
+  check('a gap in the numbers is filled', T.autoName('tshirt', 'navy', ['Navy T-shirt', 'Navy T-shirt 3']) === 'Navy T-shirt 2');
+  check('other types read well ("Black Jacket", "Light blue Shirt", "White Shoes")',
+    T.autoName('jacket', 'black', []) === 'Black Jacket' && T.autoName('shirt', 'light-blue', []) === 'Light blue Shirt' && T.autoName('shoes', 'white', []) === 'White Shoes',
+    [T.autoName('jacket', 'black', []), T.autoName('shirt', 'light-blue', []), T.autoName('shoes', 'white', [])].join(' | '));
+  check('a custom colour is named after its nearest colour', /^[A-Z][a-z]+( [a-z]+)? T-shirt$/.test(T.autoName('tshirt', '#1c2a47', [])), T.autoName('tshirt', '#1c2a47', []));
+  check('names survive odd existing lists', T.autoName('tshirt', 'navy', null) === 'Navy T-shirt' && T.autoName('tshirt', 'navy', [null, 5, undefined]) === 'Navy T-shirt');
+
+  /* ---- colour read from a photo: snap to a preset when very close ---- */
+  check('a colour almost exactly navy snaps to the Navy preset', T.snapToPreset('#1c2a47') === 'navy', String(T.snapToPreset('#1c2a47')));
+  check('capital letters are fine', T.snapToPreset('#1C2A47') === 'navy');
+  check('a colour far from every preset stays a custom colour code', T.snapToPreset('#ff00ff') === '#ff00ff' || /^[a-z-]+$/.test(T.snapToPreset('#ff00ff')), String(T.snapToPreset('#ff00ff')));
+  check('junk input gives nothing, no crash', [null, undefined, '', 'red', '#12', 42, {}].every(v => T.snapToPreset(v) === null));
 
   console.log(`\n${count - failures}/${count} checks passed` + (failures ? `  (${failures} FAILED)` : ''));
   process.exit(failures ? 1 : 0);

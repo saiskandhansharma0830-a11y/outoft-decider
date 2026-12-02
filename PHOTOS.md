@@ -1,6 +1,6 @@
 # Photos: the plan, in plain words
 
-**Status: Step 1 of 5 is built (the code engine for photos). You cannot see photos in the app yet.** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
+**Status: Steps 1 and 2 of 5 are built. You can add an item with a photo, but photos do not show in the closet or on the outfit card yet (that is Step 3).** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
 
 Part of problem **#1** in [PROBLEMS.md](PROBLEMS.md): "I can't tell which of my black shirts the app means."
 
@@ -123,7 +123,7 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - [x] **Step 1: the foundation. DONE.** Create `photos.js`: save, load and delete a photo; shrink it; read its colour. Plus tests with fake pictures.
   *You'll learn:* what a test is and why we test the colour-reading with fake pictures first.
   *What you can try:* run one command and see "all tests passed".
-- [ ] **Step 2: adding an item with a photo.** The new add flow, automatic names, type buttons, "keep adding" mode.
+- [x] **Step 2: adding an item with a photo. DONE.** The new add flow, automatic names, type buttons, "keep adding" mode.
   *What you can try:* add three items with no typing.
 - [ ] **Step 3: showing photos.** Closet, outfit card, recent outfits, big photo view, add a photo to an old item.
   *What you can try:* see your real shirts on the outfit card.
@@ -142,6 +142,18 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - Items can now carry photo info (`photo`), and the saved-data version is 6 (an empty upgrade step, because nothing needed rewriting).
 - The offline helper now knows about `photos.js` and no longer saves other pages (like the lab) as the app's offline copy.
 - Tests: `node tests/photos.test.js` (33 checks, fake pictures) and `node tests/sw.test.js` (9 checks, fake internet).
+
+---
+
+## Step 2: what was built
+
+- **Add photo** button (camera or gallery, your phone asks which). The picture is shrunk, its colour is read and suggested ("Looks like Navy."). If it is not sure it shows 2-3 colours to tap.
+- **Type buttons** replace the dropdown (one tap). The wash limit fills itself in; it and an optional name live under **More options**.
+- **Automatic names**: "Navy T-shirt", "Navy T-shirt 2", ... A **Rename** link on each closet row.
+- **Keep adding**: the form resets after each item but keeps the last type selected.
+- Saving puts the photo in storage first and removes it again if the item cannot be saved. Deleting an item deletes its photo; "Delete all data" deletes all photos.
+- A colour read from a photo snaps to a preset colour when it is very close, otherwise it is kept as a custom colour.
+- Tested on a real phone over USB (see tools/README.md) with fake photos: numbering, double tap, missing type, stripes, white-on-white, a text file instead of a picture, no-photo path, rename, delete, delete-all. The real camera test is done by hand.
 
 ---
 

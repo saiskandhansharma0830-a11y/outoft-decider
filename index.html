@@ -432,6 +432,23 @@ body.sheet-open { overflow: hidden; }
   .topbar.scrolled { box-shadow: 0 4px 20px rgba(0,0,0,.5); }
 }
 
+/* Add an item: photo, type buttons, colour from the photo */
+.photo-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 58px; border: 1.5px dashed var(--border);
+  background: var(--fill); color: var(--text); border-radius: 14px; font-weight: 600; font-size: 1.0625rem; cursor: pointer; }
+.photo-btn svg { width: 24px; height: 24px; }
+.photo-btn:active { transform: scale(.98); }
+.photo-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.photo-preview { display: flex; gap: 14px; align-items: flex-start; margin: 12px 0 6px; }
+.photo-preview img { width: 76px; height: 76px; object-fit: cover; border-radius: 12px; box-shadow: 0 0 0 1px var(--edge); flex: none; }
+.photo-preview img:not([src]) { display: none; }
+.photo-note { margin: 0; font-size: .9375rem; }
+.cand-row { display: flex; gap: 10px; margin-top: 8px; }
+.cand { width: 44px; height: 44px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px var(--edge); cursor: pointer; }
+.cand[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
+#typeChips[data-invalid="true"] button { border-color: var(--bad); }
+details.more { margin: 4px 0 16px; }
+details.more summary { cursor: pointer; color: var(--accent); font-size: .9375rem; padding: 8px 0; min-height: 40px; }
+details.more .field { margin-top: 10px; }
 /* Places, layers, belts */
 .seg .add-place { border-style: dashed; color: var(--accent); background: transparent; }
 .place-hint { margin: 10px 0 16px; }
@@ -518,19 +535,28 @@ body.sheet-open { overflow: hidden; }
     <div class="card">
       <h2>Add an item</h2>
       <form id="addForm" novalidate autocomplete="off">
-        <label class="field"><span>Item name</span>
-          <input type="text" id="fName" maxlength="60" placeholder="e.g. Plain white tee" aria-describedby="fNameErr" aria-invalid="false">
-          <small class="field-error" id="fNameErr" role="alert"></small>
-        </label>
-        <div class="grid2">
-          <label class="field"><span>Item type</span>
-            <select id="fType" aria-describedby="fTypeErr" aria-invalid="false"></select>
-            <small class="field-error" id="fTypeErr" role="alert"></small>
-          </label>
-          <label class="field"><span>Wears before wash</span>
-            <select id="fWash" aria-describedby="fWashErr" aria-invalid="false"></select>
-            <small class="field-error" id="fWashErr" role="alert"></small>
-          </label>
+        <div id="photoBox" class="field">
+          <span id="photoBtnWrap">
+            <label class="photo-btn" for="fPhoto">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              Add photo
+            </label>
+            <input type="file" id="fPhoto" class="photo-file" accept="image/*">
+          </span>
+          <p id="photoOff" class="small muted hidden">Photos aren't available in this browser mode. You can still pick a colour below.</p>
+          <div id="photoPreview" class="photo-preview hidden">
+            <img id="photoImg" alt="Your photo">
+            <div class="grow">
+              <p class="photo-note" id="photoNote"></p>
+              <div class="cand-row" id="photoCands"></div>
+              <button type="button" class="link-btn" id="btnPhotoRemove" style="min-height:0;padding:4px 0">Remove photo</button>
+            </div>
+          </div>
+        </div>
+        <div class="field"><span>What is it?</span>
+          <div class="seg" id="typeChips" role="group" aria-label="Item type"></div>
+          <select id="fType" class="hidden" aria-describedby="fTypeErr" aria-invalid="false"></select>
+          <small class="field-error" id="fTypeErr" role="alert"></small>
         </div>
         <div class="field"><span>Colour</span>
           <input type="hidden" id="fColor" value="" aria-describedby="fColorErr" aria-invalid="false">
@@ -539,10 +565,20 @@ body.sheet-open { overflow: hidden; }
           </button>
           <small class="field-error" id="fColorErr" role="alert"></small>
         </div>
+        <details class="more"><summary>More options</summary>
+          <label class="field"><span>Name (leave empty and I'll name it for you)</span>
+            <input type="text" id="fName" maxlength="60" placeholder="e.g. Dad's old denim jacket" aria-describedby="fNameErr" aria-invalid="false">
+            <small class="field-error" id="fNameErr" role="alert"></small>
+          </label>
+          <label class="field"><span>Wears before wash</span>
+            <select id="fWash" aria-describedby="fWashErr" aria-invalid="false"></select>
+            <small class="field-error" id="fWashErr" role="alert"></small>
+          </label>
+        </details>
         <button type="submit" class="btn primary block">Add item</button>
       </form>
     </div>
-    <div class="banner hidden" id="laundryNotice">I gave your existing clothes a suggested "wears before wash" (T-shirt 1, Shirt 2, Pants 4, Jeans 5, Hoodie 6, Shoes not tracked). Change any of them below. <button class="link-btn" id="btnDismissLaundry" type="button" style="min-height:0;padding:0">Got it</button></div>
+<div class="banner hidden" id="laundryNotice">I gave your existing clothes a suggested "wears before wash" (T-shirt 1, Shirt 2, Pants 4, Jeans 5, Hoodie 6, Shoes not tracked). Change any of them below. <button class="link-btn" id="btnDismissLaundry" type="button" style="min-height:0;padding:0">Got it</button></div>
     <div class="card">
       <div id="wardrobeList"></div>
     </div>
@@ -2460,30 +2496,146 @@ function suggestWash() {
   const s = WASH_SUGGESTION[t];
   w.value = s === null ? 'never' : String(s);
 }
-function addItemFromForm(e) {
+/* ---- Add an item: photo, type buttons, colour from the photo, automatic name ---- */
+const PHOTO_REASONS = {
+  unsupported: "This browser can't use photos here, but you can still pick a colour.",
+  'not-image': 'That file is not a picture.',
+  'too-big': 'That picture is too big. Try another one.',
+  'decode-failed': "I couldn't open that picture. Try another one.",
+  quota: 'Your phone storage is full.',
+  error: 'Something went wrong with that photo.',
+};
+let pendingPhoto = null;        // the shrunken photo waiting to be saved with the next item
+let pendingPhotoUrl = null;     // temporary address used to show it in the preview
+let lastType = '';              // the type used for the last item, so adding a row of shirts needs fewer taps
+let adding = false;             // stops a double tap from adding the same item twice
+
+/* "Shirt" for a Shirt, "Jacket" for the Jacket / Overcoat type. */
+function nameForType(type) { const t = TYPE_MAP[type]; return t ? (t.noun ? cap(t.noun) : t.label) : String(type); }
+/* "Navy T-shirt", then "Navy T-shirt 2", "Navy T-shirt 3" ... so two items never share a name. */
+function autoName(type, colourKey, existingNames) {
+  const base = colorOf(colourKey).label + ' ' + nameForType(type);
+  const taken = new Set((existingNames || []).map(n => String(n).trim().toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; n < 1000; n++) { const c = base + ' ' + n; if (!taken.has(c.toLowerCase())) return c; }
+  return base + ' ' + Date.now();
+}
+/* A colour read from a photo becomes a preset colour when it is very close to one (so it behaves exactly like that
+   preset), otherwise it stays a custom colour. Returns a preset key, a "#rrggbb" code, or null if the input is junk. */
+function snapToPreset(hex) {
+  if (typeof hex !== 'string' || !HEX_RE.test(hex)) return null;
+  const h = hex.toLowerCase();
+  const ok = hexToOklab(h);
+  let best = null, bd = Infinity;
+  for (const key of Object.keys(COLOR_MAP)) { const d = colourDistance(ok, COLOR_MAP[key].ok); if (d < bd) { bd = d; best = key; } }
+  return bd < 0.06 ? best : h;
+}
+
+function renderTypeChips() {
+  const cur = $('#fType').value;
+  $('#typeChips').innerHTML = TYPES.map(t => `<button type="button" data-type="${t.key}" aria-pressed="${cur === t.key}">${t.label}</button>`).join('');
+}
+function setType(key) {
+  const sel = $('#fType');
+  sel.value = TYPE_MAP[key] ? key : '';
+  sel.dispatchEvent(new Event('change', { bubbles: true }));     // this also fills in the wash limit for the type
+  renderTypeChips();
+  $('#typeChips').dataset.invalid = '';
+}
+function clearPendingPhoto() {
+  pendingPhoto = null;
+  if (pendingPhotoUrl) { URL.revokeObjectURL(pendingPhotoUrl); pendingPhotoUrl = null; }
+  $('#photoImg').removeAttribute('src');
+  $('#photoPreview').classList.add('hidden');
+  $('#photoCands').innerHTML = '';
+  $('#photoNote').textContent = '';
+}
+/* A photo was taken or chosen: shrink it, read its colour, and suggest that colour. The person can always change it. */
+async function onPhotoPicked(file) {
+  clearPendingPhoto();
+  const note = $('#photoNote');
+  $('#photoPreview').classList.remove('hidden');
+  note.textContent = 'Reading your photo…';
+  const r = await Photos.process(file);
+  if (!r.ok) { note.textContent = PHOTO_REASONS[r.reason] || PHOTO_REASONS.error; return; }
+  pendingPhoto = r;
+  pendingPhotoUrl = URL.createObjectURL(r.thumb);
+  $('#photoImg').src = pendingPhotoUrl;
+  const keys = [...new Set((r.candidates || []).map(snapToPreset).filter(Boolean))];
+  if (keys.length) setColour(keys[0]);
+  const flags = r.flags || [];
+  const name = keys.length ? colorOf(keys[0]).label : '';
+  const several = r.level === 'low' && keys.length > 1;
+  note.textContent = !keys.length ? "I couldn't read a colour from this photo. Please choose it below."
+    : several ? 'I see more than one colour. Tap the main one.'
+    : flags.includes('matches-background') ? `Looks like ${name}, but it is close to the background colour. Please check it.`
+    : `Looks like ${name}.`;
+  $('#photoCands').innerHTML = several ? keys.map((k, i) => `<button type="button" class="cand" data-cand="${escapeHtml(k)}" aria-pressed="${i === 0}" aria-label="${escapeHtml(colorOf(k).label)}" style="background:${colorOf(k).hex}"></button>`).join('') : '';
+}
+/* Wire up the photo button, type buttons and colour suggestions. */
+function initAddForm() {
+  renderTypeChips();
+  $('#typeChips').addEventListener('click', (e) => { const b = e.target.closest('[data-type]'); if (b) setType(b.dataset.type); });
+  $('#fPhoto').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f && window.Photos) onPhotoPicked(f); });
+  $('#btnPhotoRemove').onclick = clearPendingPhoto;
+  $('#photoCands').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cand]'); if (!b) return;
+    setColour(b.dataset.cand);
+    $$('#photoCands .cand').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  // If this browser cannot store photos (some private modes), hide the photo button; everything else still works.
+  const off = () => { $('#photoBtnWrap').classList.add('hidden'); $('#photoOff').classList.remove('hidden'); };
+  if (window.Photos) Photos.ready().then(ok => { if (!ok) off(); }); else off();
+}
+
+async function addItemFromForm(e) {
   e.preventDefault();
+  if (adding) return;
   const nameEl = $('#fName'), typeEl = $('#fType'), colorEl = $('#fColor'), washEl = $('#fWash');
-  const name = nameEl.value.trim();
   const errs = [
-    [nameEl, !name ? (nameEl.value.length ? 'The name can’t be only spaces.' : 'Please enter a name for this item.') : ''],
-    [typeEl, !TYPE_MAP[typeEl.value] ? 'Please choose an item type.' : ''],
-    [colorEl, !isValidColour(colorEl.value) ? 'Please choose a colour.' : ''],
-    [washEl, !washEl.value ? 'Please choose how many wears before this needs washing.' : ''],
+    [typeEl, !TYPE_MAP[typeEl.value] ? 'Please tap what it is.' : ''],
+    [colorEl, !isValidColour(colorEl.value) ? 'Please add a photo or choose a colour.' : ''],
   ];
   errs.forEach(([el, msg]) => setFieldError(el, msg));
+  $('#typeChips').dataset.invalid = errs[0][1] ? 'true' : '';
   const firstBad = errs.find(([, msg]) => msg);
-  if (firstBad) { (firstBad[0].type === 'hidden' ? $('#btnColour') : firstBad[0]).focus(); return; }
-
-  const item = sanitizeItem({ id: uid('itm'), name, type: typeEl.value, color: colorEl.value, createdAt: nowIso(),
-    washAfter: washEl.value === 'never' ? null : Number(washEl.value), wearsSinceWash: 0 });
-  state.wardrobe.push(item);
-  if (!saveWardrobe()) { state.wardrobe.pop(); return; }
-  $('#addForm').reset(); washEl.dataset.touched = '';
-  setColour('');
+  if (firstBad) { (firstBad[0] === typeEl ? $('#typeChips button') : $('#btnColour')).focus(); return; }
+  if (!washEl.value) suggestWash();                      // normally filled in when the type was tapped
+  adding = true;
+  try {
+    const id = uid('itm');
+    const name = nameEl.value.trim() || autoName(typeEl.value, colorEl.value, state.wardrobe.map(i => i.name));
+    // 1. Save the photo first. If that fails, the item is still added, just without a photo, and we say so.
+    let photo = null, notice = '';
+    if (pendingPhoto) {
+      const put = await Photos.put(id, pendingPhoto);
+      if (put.ok) photo = { v: 1, w: pendingPhoto.w, h: pendingPhoto.h, hex: pendingPhoto.hex };
+      else notice = put.reason === 'quota' ? ' Saved without the photo: your phone storage is full.' : ' Saved without the photo: this browser could not store it.';
+    }
+    // 2. Save the item. If that fails, remove the photo again so nothing is left behind.
+    const item = sanitizeItem({ id, name, type: typeEl.value, color: colorEl.value, createdAt: nowIso(),
+      washAfter: washEl.value === 'never' ? null : Number(washEl.value), wearsSinceWash: 0, photo });
+    state.wardrobe.push(item);
+    if (!saveWardrobe()) { state.wardrobe.pop(); if (photo) Photos.remove(id); return; }
+    // 3. Get ready for the next one. The type stays selected: people add shirts, then jeans, then shoes, in rows.
+    lastType = item.type;
+    $('#addForm').reset(); washEl.dataset.touched = '';
+    clearPendingPhoto(); setColour(''); setType(lastType);
+    state.session = null;
+    renderWardrobe(); renderHeader();
+    toast(`Added “${item.name}”${photo ? ' with its photo' : ''}.${notice}`, notice ? 4500 : 2400);
+  } finally { adding = false; }
+}
+function renameItem(it) {
+  if (!it) return;
+  const v = prompt('New name for this item', it.name);
+  if (v === null) return;
+  const name = v.trim().slice(0, 60);
+  if (!name) { toast("The name can't be empty."); return; }
+  it.name = name;
+  saveWardrobe();
   state.session = null;
-  renderWardrobe(); renderHeader();
-  toast(`Added “${item.name}”`);
-  nameEl.focus();
+  renderWardrobe();
 }
 /* A ring around the swatch that fills as the item approaches its wash limit. */
 function ringHtml(i, c) {
@@ -2502,6 +2654,7 @@ function closetRowHtml(i) {
       <div class="item-name">${escapeHtml(i.name)}${dirty ? ' <span class="badge">Needs washing</span>' : ''}</div>
       <div class="meta">${typeLabel(i.type)} · ${c.label} · ${track}</div>
       <div class="item-controls">
+        <button class="link-btn" data-rename="${i.id}" type="button" style="min-height:36px;padding:4px 2px">Rename</button>
         <label class="limit">Wash after <select data-limit="${i.id}" aria-label="Wears before wash for ${escapeHtml(i.name)}">${washOptionsHtml(i.washAfter)}</select></label>
         ${dirty ? `<button class="btn sm primary" data-wash="${i.id}" type="button">Mark washed</button>`
           : (i.washAfter != null ? `<button class="btn sm" data-tolaundry="${i.id}" type="button">To wash</button>` : '')}
@@ -2539,6 +2692,8 @@ function onClosetClick(e) {
   const wash = e.target.closest('[data-wash]');
   if (wash) { const it = find(wash.dataset.wash); if (it) washItems([it], 'wash'); return; }
   if (e.target.closest('#btnWashAll')) { washItems(dirtyItems(), 'wash'); return; }
+  const rn = e.target.closest('[data-rename]');
+  if (rn) { renameItem(find(rn.dataset.rename)); return; }
   const tw = e.target.closest('[data-tolaundry]');
   if (tw) { const it = find(tw.dataset.tolaundry); if (it) sendToWash(it); return; }
   const btn = e.target.closest('[data-del]');
@@ -2557,6 +2712,7 @@ function onClosetClick(e) {
   // Only the active wardrobe changes: history, feedback and the wear log keep their own item snapshots.
   state.wardrobe = state.wardrobe.filter(i => i.id !== it.id);
   saveWardrobe();
+  if (window.Photos) Photos.remove(it.id);               // a deleted item takes its photo with it
   state.session = null;
   renderWardrobe(); renderHeader();
   toast(`Deleted “${it.name}”. Past outfits and feedback are kept.`, 3200);
@@ -2919,6 +3075,7 @@ function clearKey(what) {
   if (!confirm(msgs[what])) return;
   if (what === 'history' || what === 'all') { state.history = []; Store.remove(KEYS.history); }
   if (what === 'feedback' || what === 'all') { state.feedback = []; Store.remove(KEYS.feedback); state.history.forEach(h => { h.rating = null; h.feedbackId = null; }); saveHistory(); }
+  if (what === 'all' && window.Photos) Photos.clear();
   if (what === 'all') { state.wardrobe = []; state.wears = []; Store.remove(KEYS.wardrobe); Store.remove(KEYS.wears); Store.remove(KEYS.prefs); }
   state.session = null;
   renderAll(); toast('Cleared');
@@ -2985,6 +3142,7 @@ function init() {
   if (!Store.available) showBanner('Browser storage is unavailable (private mode?). Your data will be lost when you close this page.');
   loadState();
   fillSelect($('#fType'), TYPES, 'Choose a type…');
+  initAddForm();
   updateColorPreview();
   $('#btnColour').onclick = openColourSheet;
   $('#colourSheet').addEventListener('click', (e) => {
