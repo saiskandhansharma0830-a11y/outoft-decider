@@ -147,7 +147,7 @@ For each step I will tell you **what we're doing and why before I start**, and *
 
 ## Step 2: what was built
 
-- **Add photo** button (camera or gallery, your phone asks which). The picture is shrunk, its colour is read and suggested ("Looks like Navy."). If it is not sure it shows 2-3 colours to tap.
+- **Take photo** button (opens the camera straight away) and a separate **or choose from gallery** link. (On the first try there was one button and the phone only offered existing photos, so the camera got its own button.) The picture is shrunk, its colour is read and suggested ("Looks like Navy."). If it is not sure it shows 2-3 colours to tap.
 - **Type buttons** replace the dropdown (one tap). The wash limit fills itself in; it and an optional name live under **More options**.
 - **Automatic names**: "Navy T-shirt", "Navy T-shirt 2", ... A **Rename** link on each closet row.
 - **Keep adding**: the form resets after each item but keeps the last type selected.

@@ -45,8 +45,10 @@
 <div class="card">
   <h2>2. Try a real photo</h2>
   <p class="muted">Take a picture of a piece of clothing (or choose one from your gallery). Just the clothes, please.</p>
-  <label class="btn" for="file">Take or choose a photo</label>
+  <label class="btn" for="file">Take a photo</label>
   <input id="file" type="file" accept="image/*" capture="environment">
+  <label class="btn plain" for="fileGallery" style="background:transparent;color:var(--accent);border:1px solid var(--line)">Choose from gallery</label>
+  <input id="fileGallery" type="file" accept="image/*">
   <div id="result"></div>
 </div>
 
@@ -93,7 +95,7 @@
       <p class="muted">${notes}</p>`;
   }
 
-  $('#file').addEventListener('change', async (e) => {
+  for (const sel of ['#file', '#fileGallery']) $(sel).addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     $('#result').innerHTML = '<p class="muted">Reading the photo…</p>';
     const t0 = performance.now();

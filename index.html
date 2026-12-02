@@ -438,6 +438,7 @@ body.sheet-open { overflow: hidden; }
 .photo-btn svg { width: 24px; height: 24px; }
 .photo-btn:active { transform: scale(.98); }
 .photo-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.gallery-link { display: block; text-align: center; color: var(--accent); font-size: .9375rem; padding: 12px 0 2px; min-height: 44px; cursor: pointer; }
 .photo-preview { display: flex; gap: 14px; align-items: flex-start; margin: 12px 0 6px; }
 .photo-preview img { width: 76px; height: 76px; object-fit: cover; border-radius: 12px; box-shadow: 0 0 0 1px var(--edge); flex: none; }
 .photo-preview img:not([src]) { display: none; }
@@ -537,10 +538,14 @@ details.more .field { margin-top: 10px; }
       <form id="addForm" novalidate autocomplete="off">
         <div id="photoBox" class="field">
           <span id="photoBtnWrap">
-            <label class="photo-btn" for="fPhoto">
+            <!-- Two separate choosers: "capture" opens the camera straight away; the other opens the gallery.
+                 (On some phones a single chooser only shows existing photos, so the camera gets its own button.) -->
+            <label class="photo-btn" for="fCamera">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-              Add photo
+              Take photo
             </label>
+            <input type="file" id="fCamera" class="photo-file" accept="image/*" capture="environment">
+            <label class="gallery-link" for="fPhoto">or choose from gallery</label>
             <input type="file" id="fPhoto" class="photo-file" accept="image/*">
           </span>
           <p id="photoOff" class="small muted hidden">Photos aren't available in this browser mode. You can still pick a colour below.</p>
@@ -2576,7 +2581,9 @@ async function onPhotoPicked(file) {
 function initAddForm() {
   renderTypeChips();
   $('#typeChips').addEventListener('click', (e) => { const b = e.target.closest('[data-type]'); if (b) setType(b.dataset.type); });
-  $('#fPhoto').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f && window.Photos) onPhotoPicked(f); });
+  for (const id of ['#fCamera', '#fPhoto']) {            // camera and gallery lead to the same place
+    $(id).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f && window.Photos) onPhotoPicked(f); });
+  }
   $('#btnPhotoRemove').onclick = clearPendingPhoto;
   $('#photoCands').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cand]'); if (!b) return;
