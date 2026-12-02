@@ -36,17 +36,20 @@
             1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
             0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
   }
-  function oklabToHex(L, a, b) {
+  /* OKLab -> "linear" red/green/blue (the physical amount of light, before the screen's gamma curve). */
+  function oklabToLin(L, a, b) {
     const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
     const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
     const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
     const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
-    const r = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-    const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-    const bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
-    const h = (v) => Math.round(toGamma(v) * 255).toString(16).padStart(2, '0');
-    return '#' + h(r) + h(g) + h(bl);
+    return [+4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
   }
+  function linToHex(lin) {
+    return '#' + lin.map(v => Math.round(toGamma(v) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  function oklabToHex(L, a, b) { return linToHex(oklabToLin(L, a, b)); }
   const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
   const median = (arr) => { const s = arr.slice().sort((x, y) => x - y); const n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
   const percentile = (arr, p) => { const s = arr.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
@@ -77,7 +80,7 @@
         const r = Math.sqrt(nx * nx + ny * ny);
         // The middle counts fully, then it fades to nothing at the edge: the garment is usually centred.
         const wt = r <= 0.5 ? 1 : Math.max(0, (1 - r) / 0.5);
-        pts.push({ c: rgbToOklab(rgba[i], rgba[i + 1], rgba[i + 2]), wt, ring: r >= 0.88, core: r <= 0.5 });
+        pts.push({ c: rgbToOklab(rgba[i], rgba[i + 1], rgba[i + 2]), lin: [toLin(rgba[i]), toLin(rgba[i + 1]), toLin(rgba[i + 2])], wt, ring: Math.max(Math.abs(nx), Math.abs(ny)) >= 0.84, core: r <= 0.5 });
       }
     }
     if (pts.length < 4) return empty('no-pixels');
@@ -97,7 +100,7 @@
     while (centres.length < K) {
       let best = null, bestD = -1;
       for (const p of base) {
-        if (p.wt < 0.5) continue;                                   // start piles from the middle area
+        if (p.wt < 0.05) continue;                                  // start piles from anywhere except the very edge
         const d = Math.min(...centres.map(c => dist(p.c, c)));
         if (d > bestD) { bestD = d; best = p; }
       }
@@ -116,17 +119,32 @@
       });
       sums.forEach((s, ci) => { if (s[3] > 0) centres[ci] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
     }
-    // Two piles that are nearly the same colour are really one pile: merge them.
+    // Two piles that are really ONE colour get merged:
+    //  - nearly the same colour, or
+    //  - a shadow: the same colour, just darker (a shadowed fold of lit fabric). Same hue (or both colourless) and not
+    //    hugely different in lightness. Without this, a dark red hoodie with shadowed folds looked "two-coloured".
+    //    Real stripes still stay apart: their hues differ, or one is black and the other white.
     const alias = centres.map((_, i) => i);
+    const root = (i) => { while (alias[i] !== i) i = alias[i]; return i; };
+    const chroma = (c) => Math.hypot(c[1], c[2]);
+    const hueGap = (p, q) => { const d = Math.abs(Math.atan2(p[2], p[1]) - Math.atan2(q[2], q[1])) * 180 / Math.PI; return d > 180 ? 360 - d : d; };
     for (let i = 0; i < centres.length; i++) for (let j = i + 1; j < centres.length; j++) {
-      if (alias[j] === j && alias[i] === i && dist(centres[i], centres[j]) < 0.05) alias[j] = i;
+      const ri = root(i), rj = root(j);
+      if (ri === rj) continue;
+      const a = centres[ri], b = centres[rj];
+      const sameColour = dist(a, b) < 0.05;
+      const shadow = Math.abs(a[0] - b[0]) <= 0.3
+        && ((chroma(a) >= 0.03 && chroma(b) >= 0.03 && hueGap(a, b) <= 25) || (chroma(a) < 0.03 && chroma(b) < 0.03));
+      if (sameColour || shadow) alias[rj] = ri;
     }
+    for (let i = 0; i < alias.length; i++) alias[i] = root(i);
 
     // 4. Work out facts about each pile.
     const piles = new Map();
     const totalRing = pts.filter(p => p.ring).length, totalCore = pts.filter(p => p.core).length;
     pts.forEach((p, idx) => {
       const id = alias[assign[idx]];
+      p.pile = id;
       if (!piles.has(id)) piles.set(id, { id, members: [], weight: 0, ring: 0, core: 0 });
       const pile = piles.get(id);
       pile.members.push(p); pile.weight += p.wt;
@@ -141,19 +159,37 @@
     let keep = list.filter(p => !(p.ringShare >= 0.4 && p.coreShare < 0.5));
     if (!keep.length) keep = list;
     // A white shirt on a white sheet: the middle pile is also the edge pile. Keep it, but be less sure.
-    const matchesBackground = keep.some(p => p.ringShare >= 0.4 && p.coreShare >= 0.5);
+    // Only when almost EVERY edge pixel is that colour. A garment that fills the frame still has other things (a bed, other
+    // clothes) at some edges, so that is not a matching background.
+    const matchesBackground = keep.some(p => p.ringShare >= 0.95 && p.coreShare >= 0.5);
     if (matchesBackground) flags.push('matches-background');
 
-    // 6. The biggest remaining pile (by weight) is the garment. Its colour is read from the middle of the pile,
-    //    which is robust to shadows: they make colours darker, so lightness comes from the 60th percentile.
+    // 6. The biggest remaining pile (by weight) is the garment.
     const totalKeep = keep.reduce((s, p) => s + p.weight, 0) || 1;
     keep.sort((a, b) => (b.weight - a.weight) || (a.id - b.id));
+    const main = keep[0];
+
+    // 6b. Room light tints the whole photo (a warm bulb adds yellow, which turns red into brown). The bright, nearly
+    //     colourless pixels that are NOT the garment (a bed sheet, a wall) show that tint, so we estimate it from them
+    //     and undo it. We only do this with enough evidence, and never push a channel by more than about a quarter. A faint tint (a cream sheet) is left alone.
+    let fix = null;
+    const refs = pts.filter(p => p.pile !== main.id && p.c[0] > 0.8 && Math.hypot(p.c[1], p.c[2]) < 0.09);
+    if (refs.length >= Math.max(8, pts.length * 0.02)) {
+      const avg = [0, 1, 2].map(k => refs.reduce((s, p) => s + p.lin[k], 0) / refs.length);
+      const grey = (avg[0] + avg[1] + avg[2]) / 3;
+      const f = avg.map(v => Math.max(0.78, Math.min(1.28, grey / Math.max(v, 1e-4))));
+      if (Math.max(...f) / Math.min(...f) > 1.12) { fix = f; flags.push('light-corrected'); }
+    }
+
+    // 6c. A pile's colour: its typical hue, and a lightness taken from the brighter (lit) part rather than the shadows
+    //     (the 75th percentile), then the light correction above.
     const colourOf = (pile) => {
       const m = pile.members.filter(p => p.wt >= 0.3);
       const src = m.length >= 3 ? m : pile.members;
-      return oklabToHex(percentile(src.map(p => p.c[0]), 0.6), median(src.map(p => p.c[1])), median(src.map(p => p.c[2])));
+      const L = percentile(src.map(p => p.c[0]), 0.75), a = median(src.map(p => p.c[1])), b = median(src.map(p => p.c[2]));
+      const lin = oklabToLin(L, a, b);
+      return linToHex(fix ? lin.map((v, i) => Math.max(0, Math.min(1, v * fix[i]))) : lin.map(v => Math.max(0, Math.min(1, v))));
     };
-    const main = keep[0];
     const mainHex = colourOf(main);
     const s1 = main.weight / totalKeep;
     const s2 = keep[1] ? keep[1].weight / totalKeep : 0;
@@ -166,7 +202,7 @@
     }
     if (s2 >= 0.25) flags.push('multi-colour');
 
-    // 7. How sure are we? Sure = one pile clearly beats the others.
+// 7. How sure are we? Sure = one pile clearly beats the others.
     let confidence = clamp01(0.5 * s1 + 0.9 * (s1 - s2));
     if (matchesBackground) confidence *= 0.5;
     confidence = Math.round(confidence * 100) / 100;

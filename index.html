@@ -447,6 +447,11 @@ body.sheet-open { overflow: hidden; }
 .cand { width: 44px; height: 44px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px var(--edge); cursor: pointer; }
 .cand[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
 #typeChips[data-invalid="true"] button { border-color: var(--bad); }
+.near-row { margin-top: 8px; gap: 6px; align-items: center; }
+.near-row:empty { display: none; }
+.near-row .lead { font-size: .875rem; color: var(--muted); }
+.seg button.near { min-height: 36px; padding: 4px 12px 4px 8px; font-size: .875rem; display: inline-flex; align-items: center; gap: 6px; }
+.near i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--edge); flex: none; }
 details.more { margin: 4px 0 16px; }
 details.more summary { cursor: pointer; color: var(--accent); font-size: .9375rem; padding: 8px 0; min-height: 40px; }
 details.more .field { margin-top: 10px; }
@@ -554,6 +559,7 @@ details.more .field { margin-top: 10px; }
             <div class="grow">
               <p class="photo-note" id="photoNote"></p>
               <div class="cand-row" id="photoCands"></div>
+              <div class="seg near-row" id="photoNear"></div>
               <button type="button" class="link-btn" id="btnPhotoRemove" style="min-height:0;padding:4px 0">Remove photo</button>
             </div>
           </div>
@@ -2533,9 +2539,18 @@ function snapToPreset(hex) {
   const ok = hexToOklab(h);
   let best = null, bd = Infinity;
   for (const key of Object.keys(COLOR_MAP)) { const d = colourDistance(ok, COLOR_MAP[key].ok); if (d < bd) { bd = d; best = key; } }
-  return bd < 0.06 ? best : h;
+  return bd < 0.03 ? best : h;       // only an essentially exact match: a photo's colour is approximate, so "close" is not good enough
 }
 
+/* The preset colours closest to a colour: used for the "Not quite?" buttons. */
+function nearbyColours(hex, n, excludeKey) {
+  if (typeof hex !== 'string' || !HEX_RE.test(hex)) return [];
+  const ok = hexToOklab(hex.toLowerCase());
+  return Object.keys(COLOR_MAP).filter(k => k !== excludeKey)
+    .map(k => ({ k, d: colourDistance(ok, COLOR_MAP[k].ok) }))
+    .sort((a, b) => (a.d - b.d) || a.k.localeCompare(b.k))
+    .filter(x => x.d <= 0.16).slice(0, n).map(x => x.k);
+}
 function renderTypeChips() {
   const cur = $('#fType').value;
   $('#typeChips').innerHTML = TYPES.map(t => `<button type="button" data-type="${t.key}" aria-pressed="${cur === t.key}">${t.label}</button>`).join('');
@@ -2553,6 +2568,7 @@ function clearPendingPhoto() {
   $('#photoImg').removeAttribute('src');
   $('#photoPreview').classList.add('hidden');
   $('#photoCands').innerHTML = '';
+  $('#photoNear').innerHTML = '';
   $('#photoNote').textContent = '';
 }
 /* A photo was taken or chosen: shrink it, read its colour, and suggest that colour. The person can always change it. */
@@ -2576,6 +2592,10 @@ async function onPhotoPicked(file) {
     : flags.includes('matches-background') ? `Looks like ${name}, but it is close to the background colour. Please check it.`
     : `Looks like ${name}.`;
   $('#photoCands').innerHTML = several ? keys.map((k, i) => `<button type="button" class="cand" data-cand="${escapeHtml(k)}" aria-pressed="${i === 0}" aria-label="${escapeHtml(colorOf(k).label)}" style="background:${colorOf(k).hex}"></button>`).join('') : '';
+  // One-tap fixes: the colours closest to the guess ("Not quite? Burgundy, Brown...").
+  const near = keys.length && !several ? nearbyColours(r.candidates[0], 3, keys[0]) : [];
+  $('#photoNear').innerHTML = near.length ? '<span class="lead">Not quite?</span>' + near.map(k =>
+    `<button type="button" class="near" data-near="${escapeHtml(k)}" aria-pressed="false"><i style="background:${colorOf(k).hex}"></i>${escapeHtml(colorOf(k).label)}</button>`).join('') : '';
 }
 /* Wire up the photo button, type buttons and colour suggestions. */
 function initAddForm() {
@@ -2585,6 +2605,11 @@ function initAddForm() {
     $(id).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f && window.Photos) onPhotoPicked(f); });
   }
   $('#btnPhotoRemove').onclick = clearPendingPhoto;
+  $('#photoNear').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-near]'); if (!b) return;
+    setColour(b.dataset.near);
+    $$('#photoNear .near').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
   $('#photoCands').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cand]'); if (!b) return;
     setColour(b.dataset.cand);

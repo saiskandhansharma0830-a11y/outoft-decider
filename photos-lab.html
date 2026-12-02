@@ -73,7 +73,7 @@
   const kb = (n) => (n / 1024).toFixed(1) + ' KB';
   const mb = (n) => n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
   const swatch = (hex) => `<div class="sw" style="background:${hex}" title="${hex}"></div>`;
-  const friendly = { 'matches-background': 'The shirt looks the same colour as the background, so I am less sure.', 'multi-colour': 'This looks multi-coloured (a print or stripes). Pick the main colour.', 'no-pixels': 'I could not read any colour.' };
+  const friendly = { 'matches-background': 'The shirt looks the same colour as the background, so I am less sure.', 'multi-colour': 'This looks multi-coloured (a print or stripes). Pick the main colour.', 'light-corrected': 'The room light looked tinted (warm or cool), so I corrected for it.', 'no-pixels': 'I could not read any colour.' };
   const reasons = { unsupported: 'This browser cannot do that here.', 'not-image': 'That file is not a picture.', 'too-big': 'That file is too big.', 'decode-failed': 'I could not open that picture.', quota: 'The phone storage is full.', error: 'Something went wrong.' };
 
   function show(r, srcFile) {

@@ -151,6 +151,7 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - **Type buttons** replace the dropdown (one tap). The wash limit fills itself in; it and an optional name live under **More options**.
 - **Automatic names**: "Navy T-shirt", "Navy T-shirt 2", ... A **Rename** link on each closet row.
 - **Keep adding**: the form resets after each item but keeps the last type selected.
+- **Colour tuning after the first real camera photo** (a burgundy hoodie was read as Chocolate): shadows now count as the same colour instead of a second one; warm or cool room light is estimated from the bright background and corrected; lightness leans on the lit parts; a photo colour is only swapped for a preset when it is essentially exact; and **"Not quite?"** buttons offer the closest colours in one tap. The photo is a suggestion: you always have the last word. Decision: the photo is mainly an **identifier** and an onboarding shortcut, not a precise colour meter.
 - Saving puts the photo in storage first and removes it again if the item cannot be saved. Deleting an item deletes its photo; "Delete all data" deletes all photos.
 - A colour read from a photo snaps to a preset colour when it is very close, otherwise it is kept as a custom colour.
 - Tested on a real phone over USB (see tools/README.md) with fake photos: numbering, double tap, missing type, stripes, white-on-white, a text file instead of a picture, no-photo path, rename, delete, delete-all. The real camera test is done by hand.
