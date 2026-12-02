@@ -295,6 +295,142 @@ body.sheet-open { overflow: hidden; }
   .sheet-backdrop, .dialog-backdrop { background: rgba(0,0,0,.6); }
   #toast { background: rgba(58,58,60,.96); }
 }
+/* =====================================================================
+   Alive UI: motion, sticky status, hero outfit, action bar, dashboard
+   ===================================================================== */
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+:root { --tabbar-h: 66px; --ease: cubic-bezier(.2,.8,.2,1); --ring-ok: #34c759; --ring-warn: #ff9f0a; }
+.card { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 28px rgba(0,0,0,.05); }
+.btn { transition: transform .12s var(--ease), background-color .15s ease, opacity .15s ease; }
+.btn:active, .seg button:active, .tile:active, .sschip:active { transform: scale(.96); }
+.seg button { transition: transform .12s var(--ease), background-color .15s ease, color .15s ease; }
+#outfitArea, #ctxCard, #wardrobeList { scroll-margin-top: 112px; }
+body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+
+/* Header shrinks as you scroll */
+.topbar { transition: box-shadow .2s ease; }
+.topbar-inner { transition: padding .2s var(--ease); }
+.brand h1 { transition: font-size .2s var(--ease); }
+.topbar.scrolled { box-shadow: 0 4px 20px rgba(0,0,0,.08); }
+.topbar.scrolled .topbar-inner { padding-top: 6px; padding-bottom: 4px; }
+.topbar.scrolled .brand h1 { font-size: .9375rem; }
+
+/* Sticky status strip */
+.statusstrip { max-width: 640px; margin: 0 auto; padding: 0 16px 10px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.statusstrip::-webkit-scrollbar { display: none; }
+.sschip { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 0; background: var(--fill); color: var(--text);
+  border-radius: 999px; padding: 7px 13px; font-size: .8125rem; font-weight: 600; min-height: 34px; cursor: pointer; transition: transform .12s var(--ease); }
+.sschip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ring-ok); }
+.sschip.warn { background: var(--warn-bg); color: var(--warn); }
+.sschip.warn .dot { background: var(--ring-warn); animation: dot-pulse 1.8s ease-in-out infinite; }
+.sschip.static { cursor: default; color: var(--muted); font-weight: 500; }
+@keyframes dot-pulse { 50% { transform: scale(1.6); opacity: .45; } }
+
+/* Tab transitions + sliding tab pill + wash badge */
+.tab-in-r { animation: tab-in-r .28s var(--ease) both; }
+.tab-in-l { animation: tab-in-l .28s var(--ease) both; }
+@keyframes tab-in-r { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+@keyframes tab-in-l { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+.tab-pill { position: absolute; top: 6px; bottom: calc(6px + env(safe-area-inset-bottom)); left: 8px; width: calc((100% - 16px) / 3);
+  border-radius: 14px; background: var(--fill); transform: translateX(calc(var(--i, 1) * 100%)); transition: transform .34s var(--ease); pointer-events: none; }
+.tabbar button { position: relative; z-index: 1; }
+.tab-badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px;
+  background: var(--bad); color: #fff; font-size: .6875rem; font-weight: 700; display: flex; align-items: center; justify-content: center; animation: badge-pop .35s var(--ease); }
+@keyframes badge-pop { from { transform: scale(0); } 60% { transform: scale(1.25); } to { transform: scale(1); } }
+
+/* Hero outfit card */
+.hero-card { padding: 0; position: relative; }
+.hero-head { display: flex; align-items: center; gap: 14px; padding: 18px 18px 4px; }
+.score-ring { --rc: var(--accent); flex: none; position: relative; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--fill-2) 0); transition: --p .9s var(--ease); }
+.score-ring::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--surface); }
+.score-ring b { position: relative; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.verdict-big { font-size: 1.5rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; margin-bottom: 6px; }
+.hero-pad { padding: 0 18px; }
+.hero-pad .banner { margin-top: 12px; margin-bottom: 0; }
+.stack { position: relative; margin: 14px 14px 0; display: grid; gap: 6px; touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; }
+.blk { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 12px 14px; color: var(--fg, #fff);
+  border-radius: 14px; box-shadow: inset 0 0 0 1px var(--edge); }
+.blk.hoodie { min-height: 60px; border-radius: 22px 22px 14px 14px; }
+.blk.top { min-height: 92px; }
+.blk.bottom { min-height: 106px; }
+.blk.shoes { min-height: 58px; border-radius: 14px 14px 22px 22px; }
+.blk .bn { font-weight: 650; font-size: 1.0625rem; line-height: 1.2; overflow-wrap: anywhere; }
+.blk .bm { font-size: .75rem; opacity: .82; margin-top: 3px; }
+.blk .bwear { flex: none; font-size: .75rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--chip, rgba(0,0,0,.28)); }
+.sw-layer { position: absolute; inset: 0; border-radius: 22px; pointer-events: none; opacity: 0; display: grid; place-items: center;
+  font-size: 1.75rem; font-weight: 800; color: #fff; }
+.sw-good { background: rgba(52,199,89,.55); }
+.sw-bad { background: rgba(255,59,48,.55); }
+.stamp { position: absolute; left: 50%; top: 50%; padding: 12px 24px; border-radius: 18px; font-size: 1.625rem; font-weight: 800; color: #fff;
+  pointer-events: none; transform: translate(-50%, -50%); animation: stamp 1.1s var(--ease) forwards; z-index: 2; }
+.stamp.good { background: var(--good); }
+.stamp.bad { background: var(--bad); }
+@keyframes stamp { 0% { opacity: 0; transform: translate(-50%,-50%) scale(.5); } 22% { opacity: 1; transform: translate(-50%,-50%) scale(1.1); }
+  38% { transform: translate(-50%,-50%) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-50%) scale(1); } }
+.voice { margin: 0; padding: 16px 18px 0; font-size: 1.0625rem; font-weight: 500; line-height: 1.4; }
+.swipe-hint { text-align: center; margin: 8px 0 0; font-size: .8125rem; color: var(--faint); }
+.hero-pad details.breakdown { margin: 10px 0 0; }
+.hero-pad .wear-row { margin-top: 10px; }
+.hero-pad .fb-status { margin: 10px 0 0; }
+
+/* Slide-in when a new outfit arrives */
+.anim-next { animation: slide-in-r .36s var(--ease) both; }
+.anim-prev { animation: slide-in-l .36s var(--ease) both; }
+.anim-rise { animation: rise .42s var(--ease) both; }
+@keyframes slide-in-r { from { opacity: 0; transform: translateX(44px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-l { from { opacity: 0; transform: translateX(-44px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+[class*="anim-"] .blk { animation: blk-in .5s var(--ease) both; animation-delay: calc(var(--n) * 60ms + 60ms); }
+@keyframes blk-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+[class*="anim-"] .voice { animation: fade-up .6s .3s var(--ease) both; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Sticky action bar */
+.actionbar { position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); z-index: 20; margin: 14px 10px 10px; padding: 8px;
+  display: grid; grid-template-columns: 56px 1fr 1fr 1.25fr; gap: 8px; background: var(--bar);
+  -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+  border: 1px solid var(--border); border-radius: 22px; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+.actionbar .btn { min-height: 52px; border-radius: 15px; font-weight: 600; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 1rem; }
+.actionbar .btn svg { width: 20px; height: 20px; flex: none; }
+.actionbar .btn.just { animation: pop .42s var(--ease); }
+@keyframes pop { 40% { transform: scale(1.14); } }
+
+/* Closet: wear rings */
+.ring { --rc: var(--ring-ok); flex: none; align-self: flex-start; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--fill-2) 0); transition: --p .8s var(--ease); }
+.ring.none { background: var(--fill-2); }
+.ring > .swatch { width: 36px; height: 36px; margin: 0; box-shadow: 0 0 0 3px var(--surface), inset 0 0 0 1px var(--edge); }
+.meta .soon { color: var(--warn); font-weight: 600; }
+
+/* My Data dashboard */
+.dash-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 6px; }
+.big { background: var(--fill); border-radius: 16px; padding: 14px 6px; text-align: center; }
+.big b { display: block; font-size: 1.875rem; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.big span { font-size: .75rem; color: var(--muted); }
+.chart-title { font-size: .875rem; font-weight: 600; margin: 18px 0 10px; }
+.daybars { display: flex; align-items: flex-end; gap: 5px; height: 84px; }
+.daybar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+.daybar i { display: block; height: 0; border-radius: 4px; transition: height .7s var(--ease); }
+.daybar i.g { background: var(--good); }
+.daybar i.b { background: var(--bad); }
+.daybar i.z { height: 3px !important; background: var(--fill-2); }
+.daylabels { display: flex; justify-content: space-between; font-size: .6875rem; color: var(--faint); margin-top: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(70px, 34%) 1fr 26px; gap: 10px; align-items: center; font-size: .875rem; margin-bottom: 8px; }
+.hbar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar .tr { height: 10px; background: var(--fill-2); border-radius: 5px; overflow: hidden; }
+.hbar .tr i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 5px; transition: width .8s var(--ease); }
+.hbar.bad .tr i { background: var(--bad); }
+.hbar .ct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart-empty { font-size: .875rem; color: var(--muted); margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .001ms !important; animation-delay: 0s !important; transition-duration: .001ms !important; } }
+@media (prefers-color-scheme: dark) {
+  .card { box-shadow: none; }
+  .actionbar { box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .topbar.scrolled { box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+}
+
 /* Centred pop-up (used for "no more combinations"). */
 .dialog { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .dialog-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.4); animation: sheet-fade .18s ease; }
@@ -319,12 +455,14 @@ body.sheet-open { overflow: hidden; }
 
 <header class="topbar">
   <div class="topbar-inner"><div class="brand"><h1>Outfit Decider</h1></div></div>
+  <div class="statusstrip hidden" id="statusStrip" aria-label="Today at a glance"></div>
 </header>
 
 <nav class="tabbar" role="tablist" aria-label="Main sections">
+  <span class="tab-pill" aria-hidden="true"></span>
   <button role="tab" data-tab="wardrobe" aria-selected="false" aria-controls="tab-wardrobe">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4l-6 3 2 4 3-1v10h8V10l3 1 2-4-6-3a3 3 0 0 1-6 0z"/></svg>
-    <span>My Closet</span></button>
+    <span>My Closet</span><span class="tab-badge hidden" id="washBadge" aria-label="items in the wash"></span></button>
   <button role="tab" data-tab="today" aria-selected="true" aria-controls="tab-today">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
     <span>Decide</span></button>
@@ -341,7 +479,7 @@ body.sheet-open { overflow: hidden; }
     <h2 class="page-title">Decide</h2>
     <p class="page-sub">Tell me about today and I'll pick the strongest outfit from your closet.</p>
     <div class="banner hidden" id="backupNudge"><span id="backupNudgeText"></span> <button class="link-btn" id="btnNudgeBackup" type="button" style="min-height:0;padding:0">Back up now</button></div>
-    <div class="card">
+    <div class="card" id="ctxCard">
       <p class="label">Weather</p>
       <div class="seg" id="weatherSeg" style="margin-bottom:18px"></div>
       <p class="label">Occasion</p>
@@ -401,6 +539,11 @@ body.sheet-open { overflow: hidden; }
   <section id="tab-data" role="tabpanel" class="hidden">
     <h2 class="page-title">My Data</h2>
     <p class="page-sub">Your feedback dataset, exports and storage.</p>
+    <div class="card" id="dashCard">
+      <h2>At a glance</h2>
+      <div class="dash-grid" id="dashBig"></div>
+      <div id="dashCharts"></div>
+    </div>
     <div class="card">
       <h2>Feedback Data</h2>
       <div class="stat-grid" id="fbStats"></div>
@@ -1484,6 +1627,7 @@ function generate(isReroll) {
   state.history = state.history.slice(-HISTORY_LIMIT);
   saveHistory();
   s.current = { rec, entry };
+  nextAnim = fresh ? 'rise' : 'next';
   renderOutfit();
   renderHistory();
   if (level === 'cycle') showExhausted('cycle');
@@ -1496,6 +1640,7 @@ function updateDecideButton() { $('#btnGenerate').textContent = canReroll() ? 'R
 function previousOutfit() {
   const s = state.session; if (!s || !s.past || !s.past.length) return;
   s.current = s.past.pop(); s.notice = null;
+  nextAnim = 'prev';
   renderOutfit(); scrollToOutfit();
 }
 
@@ -1654,6 +1799,8 @@ function recordFeedback(label, reasons) {
   entry.rating = label;
   entry.feedbackId = event.eventId;
   saveHistory();
+  justRated = label;
+  buzz(label === 'good' ? 15 : [12, 50, 12]);
   renderOutfit();
   renderHistory();
   toast(previous ? `Feedback changed to ${cap(label)} and saved` : 'Feedback saved');
@@ -1673,6 +1820,7 @@ function renderSegs() {
   mk($('#weatherSeg'), WEATHER, 'weather');
   mk($('#occasionSeg'), OCCASIONS, 'occasion');
   updateDecideButton();
+  renderStatus();
 }
 
 function wearInfo(item) {
@@ -1691,69 +1839,173 @@ function pieceHtml(role, item, added) {
     </div></div>`;
 }
 
+/* ---- Alive UI helpers ---- */
+let nextAnim = null, justRated = null;                   // one-shot flags consumed by renderOutfit
+const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* not supported */ } };
+const isLightHex = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255 > 0.6; };
+const svgIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const ICONS = {
+  prev: svgIcon('<path d="M15 5l-7 7 7 7"/>'),
+  bad: svgIcon('<path d="M6 6l12 12M18 6L6 18"/>'),
+  good: svgIcon('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+  reroll: svgIcon('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
+};
+const swipeSeen = () => { try { return localStorage.getItem('outfitDecider.swipeSeen') === '1'; } catch (e) { return true; } };
+const markSwipeSeen = () => { try { localStorage.setItem('outfitDecider.swipeSeen', '1'); } catch (e) { /* ignore */ } };
+
+/* Rings/bars start empty and fill on the next frames so the change animates. */
+function animateRings(root) {
+  const go = () => root.querySelectorAll('[data-p]').forEach(el => el.style.setProperty('--p', el.dataset.p));
+  if (REDUCED()) go(); else requestAnimationFrame(() => requestAnimationFrame(go));
+}
+function fillBars(root, animate) {
+  const go = () => {
+    root.querySelectorAll('[data-h]').forEach(el => { el.style.height = el.dataset.h + '%'; });
+    root.querySelectorAll('[data-w]').forEach(el => { el.style.width = el.dataset.w + '%'; });
+  };
+  if (animate && !REDUCED()) requestAnimationFrame(() => requestAnimationFrame(go)); else go();
+}
+function countUp(el, to, suffix) {
+  if (REDUCED()) { el.textContent = to + suffix; return; }
+  const t0 = performance.now(), dur = 700;
+  const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e) + suffix; if (k < 1) requestAnimationFrame(step); };
+  el.textContent = '0' + suffix;
+  requestAnimationFrame(step);
+}
+
+/* Pinned status strip (under the header) and the wash badge on the My Closet tab. */
+function renderStatus() {
+  const el = $('#statusStrip'); if (!el) return;
+  const n = state.wardrobe.length, dirty = dirtyItems().length;
+  el.classList.toggle('hidden', !n);
+  el.innerHTML = `<button class="sschip" data-ss="ctx" type="button"><span class="dot"></span>${labelOf(WEATHER, state.prefs.weather)} · ${labelOf(OCCASIONS, state.prefs.occasion)}</button>`
+    + (dirty ? `<button class="sschip warn" data-ss="wash" type="button"><span class="dot"></span>${dirty} in the wash</button>` : '')
+    + `<span class="sschip static">${n - dirty} clean</span>`;
+  const b = $('#washBadge'); if (b) { b.textContent = dirty; b.classList.toggle('hidden', !dirty); }
+}
+
+/* Swipe the outfit: right = Good, left = Bad. Vertical drags still scroll the page. */
+function bindSwipe() {
+  const st = $('#stack'); if (!st) return;
+  const good = st.querySelector('.sw-good'), bad = st.querySelector('.sw-bad');
+  let sx = 0, sy = 0, dx = 0, pid = null, lock = null;
+  const reset = () => { st.style.transition = 'transform .26s var(--ease)'; st.style.transform = ''; good.style.opacity = bad.style.opacity = 0; };
+  st.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; lock = null; });
+  st.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pid) return;
+    const mx = e.clientX - sx, my = e.clientY - sy;
+    if (lock === null) {
+      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.4) { lock = 'x'; try { st.setPointerCapture(pid); } catch (err) { /* ignore */ } st.style.transition = 'none'; }
+      else if (Math.abs(my) > 10) lock = 'y';
+    }
+    if (lock !== 'x') return;
+    dx = mx;
+    st.style.transform = `translateX(${dx}px) rotate(${dx / 24}deg)`;
+    const k = Math.min(1, Math.abs(dx) / 110);
+    good.style.opacity = dx > 0 ? k : 0; bad.style.opacity = dx < 0 ? k : 0;
+  });
+  const end = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    if (lock !== 'x') return;
+    lock = null;
+    const act = dx > 100 ? 'good' : dx < -100 ? 'bad' : null;
+    reset();
+    if (!act) return;
+    markSwipeSeen();
+    if (act === 'good') recordFeedback('good'); else openBadDialog();
+  };
+  st.addEventListener('pointerup', end);
+  st.addEventListener('pointercancel', (e) => { if (e.pointerId === pid) { pid = null; lock = null; reset(); } });
+}
+
+function blockHtml(cls, role, item, n) {
+  if (!item) return '';
+  const c = colorOf(item.color), light = isLightHex(c.hex);
+  const live = state.wardrobe.find(i => i.id === item.id) || item;
+  const wear = live.washAfter == null ? '' : `<span class="bwear">worn ${live.wearsSinceWash}/${live.washAfter}</span>`;
+  return `<div class="blk ${cls}" style="--n:${n};background:${c.hex};--fg:${light ? '#161616' : '#ffffff'};--chip:${light ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.3)'}">
+    <div><div class="bn">${escapeHtml(item.name)}</div><div class="bm">${role === typeLabel(item.type) ? role : role + ' · ' + typeLabel(item.type)} · ${c.label}</div></div>${wear}</div>`;
+}
+
 function renderOutfit() {
+  renderStatus();
   const area = $('#outfitArea');
   const s = state.session;
   const cur = s && s.current;
   if (!cur) { area.innerHTML = state.wardrobe.length ? '' : emptyWardrobeHtml(); bindEmpty(); return; }
+  const anim = nextAnim; nextAnim = null;
+  const rated = justRated; justRated = null;
   const { rec, entry } = cur;
   const o = rec.outfit;
   const v = rec.score.tier;
   const ex = explain(rec);
   const fb = latestFeedbackFor(entry.id);
-  const colors = [o.hoodie, o.top, o.bottom, o.shoes].filter(Boolean).map(i => colorOf(i.color).hex);
+  const score = Math.round(rec.score.total);
   // Situation B: the best outfit available today is only Acceptable (or Weak).
   const bestTier = s.ranked[0].score.tier;
   const limited = bestTier.key === 'acceptable' || bestTier.key === 'weak';
-  const alternatives = s.eligible.length - 1;
+  const hasPast = !!(s.past && s.past.length);
+  const voice = ex.pros[0] || 'A solid combination from your closet.';
 
-  area.innerHTML = `<div class="card">
-    <div class="score-line">
-      <div><span class="verdict" style="color:${v.color}">${v.label} outfit</span>
-      <span class="small muted"> · ${Math.round(rec.score.total)}/100</span></div>
-      <span class="chip">${labelOf(WEATHER, entry.context.weather)} · ${labelOf(OCCASIONS, entry.context.occasion)}</span>
+  area.innerHTML = `<div class="card hero-card${anim ? ' anim-' + anim : ''}">
+    <div class="hero-head">
+      <div class="score-ring" style="--p:${anim ? 0 : score};--rc:${v.color}" data-p="${score}"><b>${score}</b></div>
+      <div class="grow"><div class="verdict-big" style="color:${v.color}">${v.label} outfit</div>
+        <span class="chip">${labelOf(WEATHER, entry.context.weather)} · ${labelOf(OCCASIONS, entry.context.occasion)}</span></div>
     </div>
-    ${limited ? `<div class="banner">Your options are limited today: the strongest combination in your closet is only ${bestTier.label.toLowerCase()}. A versatile colour such as white, grey, navy or beige would open up better outfits.</div>` : ''}
-    ${s.notice ? `<div class="banner">${escapeHtml(s.notice)}</div>` : ''}
-    <div class="palette">${colors.map(h => `<div style="background:${h}"></div>`).join('')}</div>
-    <div class="outfit">
-      ${pieceHtml('Main top', o.top)}
-      ${pieceHtml('Hoodie layer', o.hoodie, true)}
-      ${pieceHtml('Bottom', o.bottom)}
-      ${pieceHtml('Shoes', o.shoes)}
+    <div class="hero-pad">
+      ${limited ? `<div class="banner">Your options are limited today: the strongest combination in your closet is only ${bestTier.label.toLowerCase()}. A versatile colour such as white, grey, navy or beige would open up better outfits.</div>` : ''}
+      ${s.notice ? `<div class="banner">${escapeHtml(s.notice)}</div>` : ''}
     </div>
-    <h3 style="margin-top:4px">Why this works</h3>
-    <ul class="why">
-      ${ex.pros.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
-      ${rec.decision.note ? `<li>${hoodieNoteHtml(rec.decision.note)}</li>` : ''}
-      ${ex.cons.map(t => `<li class="neg">Keep in mind: ${escapeHtml(t)}</li>`).join('')}
-    </ul>
-    <details class="breakdown"><summary>How this was scored</summary>
-      <table>
-        <tr><td><b>Colour score</b> (${rec.score.colour}/100 · ${tierFor(rec.score.colour).label})</td><td></td></tr>
-        ${Object.entries(rec.score.components).map(([k, c]) => `<tr><td>${COMPONENT_LABELS[k]}</td><td>${c.pts} / ${c.max}</td></tr>`).join('')}
-        <tr><td><b>Context adjustments</b></td><td></td></tr>
-        ${Object.entries(rec.score.context).map(([k, val]) => `<tr><td>${cap(k)}</td><td>${val > 0 ? '+' : ''}${val}</td></tr>`).join('')}
-        <tr><td><b>Overall</b></td><td><b>${rec.score.total}</b></td></tr>
-      </table>
-      <p class="small muted" style="margin:8px 0 0">Ranked #${entry.rank} of ${s.ranked.length} acceptable outfits${s.rejected ? ` (${s.rejected} clashing combinations were rejected)` : ''}. Rerolls pick from the ${s.eligible.length} strongest. Tiers: Excellent 85+, Good 74+, Acceptable 62+, Weak 45+; below 45, or any serious clash, is rejected. Colour values are approximations of typical garments in each colour.</p>
-    </details>
-    <div class="actions" style="margin-top:12px">
-      <button class="btn good" id="btnGood" aria-pressed="${!!fb && fb.label === 'good'}">Good</button>
-      <button class="btn bad" id="btnBad" aria-pressed="${!!fb && fb.label === 'bad'}">Bad</button>
-      <button class="btn prev" id="btnPrev" type="button"${s.past && s.past.length ? '' : ' disabled'} aria-label="Go back to the previous outfit">Previous</button>
+    <div class="stack" id="stack">
+      ${blockHtml('hoodie', 'Hoodie layer', o.hoodie, 0)}
+      ${blockHtml('top', 'Top', o.top, 1)}
+      ${blockHtml('bottom', 'Bottom', o.bottom, 2)}
+      ${blockHtml('shoes', 'Shoes', o.shoes, 3)}
+      <div class="sw-layer sw-good">Good ✓</div><div class="sw-layer sw-bad">Bad ✕</div>
+      ${rated ? `<div class="stamp ${rated}">${rated === 'good' ? 'Good ✓' : 'Bad'}</div>` : ''}
     </div>
-    <div class="wear-row">${entry.wornEventId
-      ? `<span class="small muted">Marked as worn ✓</span> <button class="link-btn" id="btnUndoWear" type="button">Undo</button>`
-      : `<button class="btn block" id="btnWear" type="button">I wore this</button>`}</div>
-    <p class="small muted fb-status">${fb ? `✓ Saved as <b>${cap(fb.label)}</b>${fb.reasons && fb.reasons.length ? ' (' + fb.reasons.map(k => (BAD_REASONS.find(r => r.key === k) || { label: k }).label.toLowerCase()).join(', ') + ')' : ''}. Tap the other button to change it; both answers are kept.` : 'Rate this outfit to add it to your feedback dataset.'}</p>
+    <p class="voice">${escapeHtml(voice)}</p>
+    ${swipeSeen() ? '' : '<p class="swipe-hint">Swipe the outfit right for Good, left for Bad</p>'}
+    <div class="hero-pad">
+      <details class="breakdown"><summary>Why this works, and how it was scored</summary>
+        <ul class="why" style="margin-top:8px">
+          ${ex.pros.map(t => `<li>${escapeHtml(t)}</li>`).join('')}
+          ${rec.decision.note ? `<li>${hoodieNoteHtml(rec.decision.note)}</li>` : ''}
+          ${ex.cons.map(t => `<li class="neg">Keep in mind: ${escapeHtml(t)}</li>`).join('')}
+        </ul>
+        <table>
+          <tr><td><b>Colour score</b> (${rec.score.colour}/100 · ${tierFor(rec.score.colour).label})</td><td></td></tr>
+          ${Object.entries(rec.score.components).map(([k, c]) => `<tr><td>${COMPONENT_LABELS[k]}</td><td>${c.pts} / ${c.max}</td></tr>`).join('')}
+          <tr><td><b>Context adjustments</b></td><td></td></tr>
+          ${Object.entries(rec.score.context).map(([k, val]) => `<tr><td>${cap(k)}</td><td>${val > 0 ? '+' : ''}${val}</td></tr>`).join('')}
+          <tr><td><b>Overall</b></td><td><b>${rec.score.total}</b></td></tr>
+        </table>
+        <p class="small muted" style="margin:8px 0 0">Ranked #${entry.rank} of ${s.ranked.length} acceptable outfits${s.rejected ? ` (${s.rejected} clashing combinations were rejected)` : ''}. Rerolls pick from the ${s.eligible.length} strongest. Tiers: Excellent 85+, Good 74+, Acceptable 62+, Weak 45+; below 45, or any serious clash, is rejected. Colour values are approximations of typical garments in each colour.</p>
+      </details>
+      <div class="wear-row">${entry.wornEventId
+        ? `<span class="small muted">Marked as worn ✓</span> <button class="link-btn" id="btnUndoWear" type="button">Undo</button>`
+        : `<button class="btn block" id="btnWear" type="button">I wore this</button>`}</div>
+      <p class="small muted fb-status">${fb ? `✓ Saved as <b>${cap(fb.label)}</b>${fb.reasons && fb.reasons.length ? ' (' + fb.reasons.map(k => (BAD_REASONS.find(r => r.key === k) || { label: k }).label.toLowerCase()).join(', ') + ')' : ''}. Tap the other button to change it; both answers are kept.` : 'Rate this outfit to add it to your feedback dataset.'}</p>
+    </div>
+    <div class="actionbar">
+      <button class="btn prev" id="btnPrev" type="button"${hasPast ? '' : ' disabled'} aria-label="Go back to the previous outfit">${ICONS.prev}</button>
+      <button class="btn bad${rated === 'bad' ? ' just' : ''}" id="btnBad" type="button" aria-pressed="${!!fb && fb.label === 'bad'}">${ICONS.bad}Bad</button>
+      <button class="btn good${rated === 'good' ? ' just' : ''}" id="btnGood" type="button" aria-pressed="${!!fb && fb.label === 'good'}">${ICONS.good}Good</button>
+      <button class="btn primary" id="btnRerollBar" type="button">${ICONS.reroll}Reroll</button>
+    </div>
   </div>`;
 
   $('#btnGood').onclick = () => recordFeedback('good');
   $('#btnBad').onclick = openBadDialog;
-  $('#btnPrev').onclick = previousOutfit;
+  $('#btnPrev').onclick = () => { buzz(8); previousOutfit(); };
+  $('#btnRerollBar').onclick = () => { buzz(10); generate(canReroll()); scrollToOutfit(); };
   const bw = $('#btnWear'); if (bw) bw.onclick = wearOutfit;
   const bu = $('#btnUndoWear'); if (bu) bu.onclick = undoWear;
+  animateRings(area);
+  bindSwipe();
   updateDecideButton();
 }
 
@@ -1930,11 +2182,19 @@ function addItemFromForm(e) {
   toast(`Added “${item.name}”`);
   nameEl.focus();
 }
+/* A ring around the swatch that fills as the item approaches its wash limit. */
+function ringHtml(i, c) {
+  if (i.washAfter == null) return `<span class="ring none"><span class="swatch" style="background:${c.hex}"></span></span>`;
+  const p = Math.min(100, Math.round(i.wearsSinceWash / i.washAfter * 100));
+  const rc = p >= 100 ? 'var(--bad)' : p >= 66 ? 'var(--ring-warn)' : 'var(--ring-ok)';
+  return `<span class="ring" style="--rc:${rc}" data-p="${p}"><span class="swatch" style="background:${c.hex}"></span></span>`;
+}
 function closetRowHtml(i) {
   const c = colorOf(i.color), dirty = isDirty(i);
-  const track = i.washAfter == null ? 'not tracked' : `worn ${i.wearsSinceWash} of ${i.washAfter}`;
+  const left = i.washAfter == null ? null : i.washAfter - i.wearsSinceWash;
+  const track = i.washAfter == null ? 'not tracked' : `worn ${i.wearsSinceWash} of ${i.washAfter}` + (!dirty && left === 1 ? ' · <span class="soon">1 wear left</span>' : '');
   return `<li class="closet-row">
-    <span class="swatch lg" style="background:${c.hex}"></span>
+    ${ringHtml(i, c)}
     <div class="grow">
       <div class="item-name">${escapeHtml(i.name)}${dirty ? ' <span class="badge">Needs washing</span>' : ''}</div>
       <div class="meta">${typeLabel(i.type)} · ${c.label} · ${track}</div>
@@ -1947,6 +2207,7 @@ function closetRowHtml(i) {
     <button class="btn sm danger" data-del="${i.id}" aria-label="Delete ${escapeHtml(i.name)}">Delete</button></li>`;
 }
 function renderWardrobe() {
+  renderStatus();
   const el = $('#wardrobeList');
   const n = state.wardrobe.length;
   // First-run: offer to bring data over from an older copy while the app is still empty.
@@ -1967,6 +2228,7 @@ function renderWardrobe() {
     <ul class="items">${sorted(dirty).map(closetRowHtml).join('')}</ul>${clean.length ? '<h3>Clean</h3>' : ''}`;
   if (clean.length) html += `<ul class="items">${clean.map(closetRowHtml).join('')}</ul>`;
   el.innerHTML = html;
+  animateRings(el);
 }
 /* Safe deletion: first tap arms the button, second tap within 4s deletes. */
 function onClosetClick(e) {
@@ -2028,6 +2290,7 @@ function wearOutfit() {
   if (!commitLaundry(items, ev, () => items.forEach(i => { i.wearsSinceWash += 1; i.lastWornAt = ts; }))) return;
   entry.wornEventId = ev.eventId; saveHistory();
   const nowDirty = items.filter(isDirty);
+  buzz(20);
   renderOutfit(); renderHistory();
   toast(nowDirty.length ? 'Worn. ' + joinList(nowDirty.map(i => i.name)) + (nowDirty.length === 1 ? ' now needs' : ' now need') + ' washing.' : 'Marked as worn', 3500);
 }
@@ -2088,7 +2351,53 @@ function renderHistory() {
   }).join('');
 }
 
-function renderData() {
+/* Numbers behind the My Data dashboard. */
+function dashStats() {
+  const latest = new Map();
+  for (const f of state.feedback) if (f && f.outfitId) latest.set(f.outfitId, f);
+  const labels = [...latest.values()];
+  const good = labels.filter(f => f.label === 'good').length, bad = labels.filter(f => f.label === 'bad').length;
+  const undone = new Set(state.wears.filter(e => e && e.kind === 'wear_undo').map(e => e.undoesEventId));
+  const wearEvs = state.wears.filter(e => e && e.kind === 'wear' && !undone.has(e.eventId));
+  const perItem = new Map();
+  wearEvs.forEach(e => (e.items || []).forEach(x => { const r = perItem.get(x.id) || { name: x.name, n: 0 }; r.n++; r.name = x.name; perItem.set(x.id, r); }));
+  const reasons = {};
+  labels.filter(f => f.label === 'bad').forEach(f => (f.reasons || []).forEach(k => { reasons[k] = (reasons[k] || 0) + 1; }));
+  const days = [], now = new Date();
+  for (let i = 13; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); days.push({ key: d.toDateString(), d, g: 0, b: 0 }); }
+  const byKey = new Map(days.map(x => [x.key, x]));
+  labels.forEach(f => { const day = byKey.get(new Date(f.timestamp).toDateString()); if (day) { if (f.label === 'good') day.g++; else day.b++; } });
+  return { good, bad, worn: wearEvs.length, days, items: [...perItem.values()].sort((a, b) => b.n - a.n).slice(0, 5), reasons };
+}
+function hbarsHtml(rows, cls) {
+  const max = Math.max(...rows.map(r => r.n), 1);
+  return rows.map(r => `<div class="hbar ${cls || ''}"><span class="nm">${escapeHtml(r.name)}</span><span class="tr"><i data-w="${Math.round(r.n / max * 100)}"></i></span><span class="ct">${r.n}</span></div>`).join('');
+}
+function renderDash(animate) {
+  const big = $('#dashBig'), charts = $('#dashCharts'); if (!big || !charts) return;
+  const st = dashStats();
+  const rate = st.good + st.bad ? Math.round(st.good / (st.good + st.bad) * 100) : null;
+  const cells = [[st.worn, 'outfits worn', ''], [rate, 'rated Good', '%'], [state.wardrobe.length, 'in your closet', '']];
+  big.innerHTML = cells.map(([n, l, suf]) => `<div class="big"><b${n == null ? '' : ` data-to="${n}" data-suf="${suf}"`}>${n == null ? '–' : n + suf}</b><span>${l}</span></div>`).join('');
+  if (animate) big.querySelectorAll('[data-to]').forEach(el => countUp(el, +el.dataset.to, el.dataset.suf));
+  const maxDay = Math.max(...st.days.map(d => d.g + d.b), 1);
+  const anyDay = st.days.some(d => d.g + d.b);
+  const reasonRows = BAD_REASONS.map(r => ({ name: r.label, n: st.reasons[r.key] || 0 })).filter(r => r.n).sort((a, b) => b.n - a.n);
+  charts.innerHTML = `<div class="chart-title">Good vs Bad, last 14 days</div>`
+    + (anyDay ? `<div class="daybars">${st.days.map(d => (d.g + d.b)
+        ? `<div class="daybar" title="${d.g} good, ${d.b} bad">${d.b ? `<i class="b" data-h="${d.b / maxDay * 100}"></i>` : ''}${d.g ? `<i class="g" data-h="${d.g / maxDay * 100}"></i>` : ''}</div>`
+        : '<div class="daybar"><i class="z"></i></div>').join('')}</div>
+      <div class="daylabels"><span>${st.days[0].d.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span><span>Today</span></div>`
+      : '<p class="chart-empty">Rate a few outfits and your Good/Bad history shows up here.</p>')
+    + `<div class="chart-title">Most worn</div>`
+    + (st.items.length ? hbarsHtml(st.items) : '<p class="chart-empty">Tap “I wore this” on an outfit to see your most-worn pieces.</p>')
+    + `<div class="chart-title">What felt off</div>`
+    + (reasonRows.length ? hbarsHtml(reasonRows, 'bad') : '<p class="chart-empty">When you tap Bad and pick a reason, the pattern shows up here.</p>');
+  fillBars(charts, animate);
+}
+
+function renderData(animate) {
+  renderDash(animate);
   const kb = (Store.bytesUsed() / 1024).toFixed(1);
   const cur = currentLabels();
   const invalid = state.feedback.filter(f => validateFeedbackEvent(f)).length;
@@ -2110,7 +2419,9 @@ function showBanner(msg) { const b = $('#storageBanner'); b.textContent = msg; b
 /* Phone back button: each tab is a history step, so Back returns to the first tab
    instead of leaving the app; open sheets and pop-ups close first. */
 let currentTab = null, baseTab = null;
+const TAB_ORDER = ['wardrobe', 'today', 'data'];
 function switchTab(name, fromPop) {
+  const prevTab = currentTab;
   const st = history.state || {};
   const hadOverlay = !$('#colourSheet').classList.contains('hidden') || !$('#dialog').classList.contains('hidden') || badDialogOpen();
   closeColourSheet(true); closeDialog(true); closeBadDialog(true);
@@ -2125,10 +2436,19 @@ function switchTab(name, fromPop) {
   currentTab = name;
   $$('nav.tabbar button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   $$('main section[role=tabpanel]').forEach(sec => sec.classList.toggle('hidden', sec.id !== 'tab-' + name));
+  const bar = $('nav.tabbar'); if (bar) bar.style.setProperty('--i', TAB_ORDER.indexOf(name));
+  document.body.classList.toggle('on-decide', name === 'today');
   if (name === 'wardrobe') renderWardrobe();
-  if (name === 'data') renderData();
+  if (name === 'data') renderData(true);
   if (name === 'today') { renderOutfit(); renderHistory(); renderBackupNudge(); }
+  renderStatus();
   window.scrollTo(0, 0);
+  if (prevTab && prevTab !== name) {
+    const sec = $('#tab-' + name), cls = TAB_ORDER.indexOf(name) > TAB_ORDER.indexOf(prevTab) ? 'tab-in-r' : 'tab-in-l';
+    sec.classList.remove('tab-in-r', 'tab-in-l'); void sec.offsetWidth; sec.classList.add(cls);
+    const done = (e) => { if (e.target === sec) { sec.classList.remove('tab-in-r', 'tab-in-l'); sec.removeEventListener('animationend', done); } };
+    sec.addEventListener('animationend', done);
+  }
 }
 
 /* ---------------------------------------------------------------------
@@ -2354,7 +2674,7 @@ function setupPwa() {
 /* ---------------------------------------------------------------------
    10. Boot
    --------------------------------------------------------------------- */
-function renderAll() { renderSegs(); renderHeader(); renderOutfit(); renderWardrobe(); renderHistory(); renderData(); renderBackupNudge(); updateDecideButton(); }
+function renderAll() { renderSegs(); renderStatus(); renderHeader(); renderOutfit(); renderWardrobe(); renderHistory(); renderData(); renderBackupNudge(); updateDecideButton(); }
 
 function init() {
   if (!Store.available) showBanner('Browser storage is unavailable (private mode?). Your data will be lost when you close this page.');
@@ -2397,7 +2717,17 @@ function init() {
   $('#btnDismissLaundry').onclick = () => { const m = Store.read(KEYS.meta, {}) || {}; Store.write(KEYS.meta, { ...m, showLaundryNotice: false }); renderWardrobe(); };
 
   $$('nav.tabbar button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
-  $('#btnGenerate').onclick = () => { generate(canReroll()); scrollToOutfit(); };
+  $('#statusStrip').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ss]'); if (!b) return;
+    if (b.dataset.ss === 'ctx') { switchTab('today'); setTimeout(() => $('#ctxCard').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth', block: 'start' }), 60); }
+    if (b.dataset.ss === 'wash') { switchTab('wardrobe'); setTimeout(() => $('#wardrobeList').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth', block: 'start' }), 60); }
+  });
+  const topbar = $('.topbar');
+  addEventListener('scroll', () => {
+    const y = window.scrollY;
+    if (y > 24) topbar.classList.add('scrolled'); else if (y < 8) topbar.classList.remove('scrolled');
+  }, { passive: true });
+  $('#btnGenerate').onclick = () => { buzz(10); generate(canReroll()); scrollToOutfit(); };
   $('#addForm').addEventListener('submit', addItemFromForm);
   // Clear a field's validation message as soon as the user fixes it.
   ['#fName', '#fType'].forEach(s => $(s).addEventListener(s === '#fName' ? 'input' : 'change', (e) => {

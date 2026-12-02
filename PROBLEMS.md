@@ -15,7 +15,7 @@ We fix these one at a time. Tick each box when it's done and checked on the phon
 | 9 | Fit and silhouette make pairings look wrong even when colours work | ⬜ |
 | 10 | Colour theory needs more rules and more accuracy | ⬜ |
 | 11 | Once you know a few combos that work, why keep opening the app? (retention) | ⬜ |
-| 12 | 🔥 **HIGH PRIORITY:** the UI feels static, basic and passive, like running a presentation | ⬜ |
+| 12 | 🔥 **HIGH PRIORITY:** the UI feels static, basic and passive, like running a presentation | ✅ Built (check on phone) |
 
 ---
 
