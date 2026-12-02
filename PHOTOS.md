@@ -1,6 +1,6 @@
 # Photos: the plan, in plain words
 
-**Status: Steps 1, 2 and 3 of 5 are built. You can add an item with a photo, and the photo now shows in the closet, on the outfit card and in recent outfits. Next: backups with photos (Step 4) and tidy-up (Step 5).** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
+**Status: Steps 1, 2, 3 and 4 of 5 are built. You can add an item with a photo, and the photo now shows in the closet, on the outfit card and in recent outfits. Backups now include photos. Next: tidy-up (Step 5).** All five of your choices are decided (see section 8). This file is written so a beginner can follow it. Words in **bold** are explained in the word list at the bottom.
 
 Part of problem **#1** in [PROBLEMS.md](PROBLEMS.md): "I can't tell which of my black shirts the app means."
 
@@ -127,7 +127,7 @@ For each step I will tell you **what we're doing and why before I start**, and *
   *What you can try:* add three items with no typing.
 - [x] **Step 3: showing photos. DONE.** Closet, outfit card, recent outfits, big photo view, add a photo to an old item.
   *What you can try:* see your real shirts on the outfit card.
-- [ ] **Step 4: backups.** Photos inside the backup file; safe import.
+- [x] **Step 4: backups. DONE.** Photos inside the backup file; safe import.
   *What you can try:* download a backup, clear everything, import it, and see your photos come back.
 - [ ] **Step 5: tidy-up.** Handle "storage full" and "private mode", speed, and a final check on a real phone.
 
@@ -166,6 +166,17 @@ For each step I will tell you **what we're doing and why before I start**, and *
 - **Photo viewer:** tap any photo (or any piece on the card, or any ring in the closet) to see it big. There you can **take a new photo**, **choose from gallery**, or **remove** it. Tapping an item with no photo opens the same viewer, which is how you add photos to items you already have. The phone's Back key closes it.
 - **Safe by design:** the picture area starts as the item's colour and the photo fades in when loaded (no jumping); a missing photo falls back to the colour; a swipe on the outfit card is never mistaken for a tap.
 - Tested on a real phone over USB: photos in all three places, the viewer, remove, add, Back key, swipe, a missing photo, and no hidden errors.
+
+---
+
+## Step 4: what was built
+
+- **The backup file carries your photos** (as text, inside the same file). Download backup and Share backup work as before; the file is bigger (about 5 MB for 100 items). My Data says "Backups include your photos" and shows how many photos are stored and how much room they use.
+- **Restoring checks the photos first, before anything changes.** A photo must be a real, small JPEG; fake, damaged or oversized ones are skipped and counted ("1 unreadable photo skipped"). The confirmation lists the photo count.
+- **All or nothing:** your current photos are held in memory during a restore and put back if anything fails halfway (proved by a test that breaks the restore on purpose).
+- **Tidy-up after a restore:** photos of items that are no longer in the closet are removed. Restoring an **older** backup of the same closet re-links the photos still on the phone, so they are not lost.
+- Old backups (no photos part) still import exactly as before.
+- Tested: a full wipe-and-restore round trip, a damaged photo (with and without existing photos), an older backup, a different closet, download and share, and the wording. Not yet run on the real phone (it was asleep).
 
 ---
 

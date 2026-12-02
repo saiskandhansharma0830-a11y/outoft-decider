@@ -320,9 +320,13 @@
     } catch (e) { /* tidy-up is best effort */ }
     return n;
   }
-  async function clear() {
+  /* Let go of every temporary picture address (used when photos are replaced wholesale). */
+  function clearUrls() {
     for (const k of [...urlCache.keys()]) { try { root.URL.revokeObjectURL(urlCache.get(k)); } catch (e) { /* ignore */ } }
     urlCache.clear();
+  }
+  async function clear() {
+    clearUrls();
     if (!(await ready())) return { ok: false, reason: 'unsupported' };
     try { await adapter.clear(); return { ok: true }; } catch (e) { return { ok: false, reason: 'error' }; }
   }
@@ -330,6 +334,96 @@
   async function estimate() {
     try { if (root.navigator && root.navigator.storage && root.navigator.storage.estimate) { const e = await root.navigator.storage.estimate(); return { usage: e.usage || 0, quota: e.quota || 0 }; } } catch (e) { /* ignore */ }
     return { usage: 0, quota: 0 };
+  }
+
+  /* ---- Backups: photos travel inside the backup file as text ("data URLs") ---- */
+  const JPEG_URL = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
+  const IMPORT_CAPS = { full: 300 * 1024, thumb: 80 * 1024, maxPhotos: 500 };
+
+  /* A picture as text, for the backup file. */
+  async function blobToDataUrl(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return 'data:image/jpeg;base64,' + btoa(s);
+  }
+  /* Text back into a picture, or null unless it is a real, reasonably small JPEG. A backup file is not trusted:
+     it might be damaged or made up, so anything that is not clearly a small JPEG is refused. */
+  function dataUrlToBlob(url, maxBytes) {
+    if (typeof url !== 'string' || url.length > maxBytes * 1.4 + 64) return null;
+    const m = JPEG_URL.exec(url);
+    if (!m) return null;
+    let bin;
+    try { bin = atob(m[1]); } catch (e) { return null; }
+    if (bin.length < 4 || bin.length > maxBytes) return null;
+    if (bin.charCodeAt(0) !== 0xFF || bin.charCodeAt(1) !== 0xD8 || bin.charCodeAt(2) !== 0xFF) return null;   // JPEG files start with FF D8 FF
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: 'image/jpeg' });
+  }
+  /* The photos for these item ids, as { itemId: { full, thumb, w, h, hex, createdAt } } ready to put in a backup file. */
+  async function exportPhotos(ids) {
+    const out = {};
+    if (!(await ready())) return out;
+    for (const id of ids || []) {
+      try {
+        const rec = await adapter.get(id);
+        if (!rec || !rec.full || !rec.thumb) continue;
+        out[id] = { full: await blobToDataUrl(rec.full), thumb: await blobToDataUrl(rec.thumb), w: rec.w, h: rec.h, hex: rec.hex || null, createdAt: rec.createdAt || null };
+      } catch (e) { /* one unreadable photo should not stop the backup */ }
+    }
+    return out;
+  }
+  /* Check the photos in a backup file BEFORE anything is changed. Returns { records, skipped } where records are ready
+     to store and skipped says which photos were refused and why. Nothing is written here. */
+  function prepareImport(map, validIds) {
+    const records = [], skipped = [];
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return { records, skipped };
+    const valid = new Set(validIds || []);
+    for (const id of Object.keys(map)) {
+      if (records.length >= IMPORT_CAPS.maxPhotos) { skipped.push({ id, reason: 'too-many' }); continue; }
+      if (!valid.has(id)) { skipped.push({ id, reason: 'no-such-item' }); continue; }
+      const p = map[id];
+      if (!p || typeof p !== 'object') { skipped.push({ id, reason: 'bad' }); continue; }
+      const full = dataUrlToBlob(p.full, IMPORT_CAPS.full), thumb = dataUrlToBlob(p.thumb, IMPORT_CAPS.thumb);
+      const w = Math.round(Number(p.w)), h = Math.round(Number(p.h));
+      if (!full || !thumb || !(w > 0 && h > 0 && w <= 4096 && h <= 4096)) { skipped.push({ id, reason: 'bad' }); continue; }
+      records.push({ id, full, thumb, w, h, bytes: full.size + thumb.size,
+        hex: typeof p.hex === 'string' && /^#[0-9a-f]{6}$/i.test(p.hex) ? p.hex.toLowerCase() : null,
+        createdAt: typeof p.createdAt === 'string' ? p.createdAt.slice(0, 40) : new Date().toISOString(), v: 1 });
+    }
+    return { records, skipped };
+  }
+  /* Store the imported photos and remove photos of items that are no longer in the closet (keepIds). All or nothing:
+     the current photos are held in memory first, and if anything fails they are put back exactly as they were. */
+  async function applyImport(records, keepIds) {
+    if (!(await ready())) return records.length ? { ok: false, stored: 0, reason: 'unsupported' } : { ok: true, stored: 0 };
+    const snapshot = [];
+    try { for (const id of await adapter.keys()) { const r = await adapter.get(id); if (r) snapshot.push(r); } }
+    catch (e) { return { ok: false, stored: 0, reason: 'error' }; }
+    try {
+      for (const r of records) await adapter.put(r);
+      const keep = new Set(keepIds || []);
+      for (const id of await adapter.keys()) if (!keep.has(id)) await adapter.delete(id);
+      clearUrls();                                     // never show an old picture for a replaced photo
+      return { ok: true, stored: records.length };
+    } catch (e) {
+      try { await adapter.clear(); for (const r of snapshot) await adapter.put(r); } catch (e2) { /* nothing more we can do */ }
+      clearUrls();
+      return { ok: false, stored: 0, reason: errReason(e) };
+    }
+  }
+  /* How many photos are stored and roughly how much room they take. */
+  async function stats() {
+    let count = 0, bytes = 0;
+    if (!(await ready())) return { count, bytes };
+    try {
+      for (const id of await adapter.keys()) {
+        const r = await adapter.get(id);
+        if (r) { count++; bytes += r.bytes || ((r.full && r.full.size) || 0) + ((r.thumb && r.thumb.size) || 0); }
+      }
+    } catch (e) { /* best effort */ }
+    return { count, bytes };
   }
 
   /* =====================================================================
@@ -407,7 +501,7 @@
   }
 
   const api = {
-    extractColour, process, put, get, url, remove, sweep, clear, estimate, ready,
+    extractColour, process, put, get, url, remove, sweep, clear, estimate, ready, exportPhotos, prepareImport, applyImport, stats,
     get supported() { return !!root.indexedDB || !!adapter; },
     // Used by the tests only: swap the big drawer for a pretend one.
     _setAdapter(a) { adapter = a; readyPromise = null; urlCache.clear(); },

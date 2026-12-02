@@ -182,6 +182,83 @@ const W = 64, H = 64;
   check('deleting a photo lets go of its address', revoked === 11);
   URL.createObjectURL = realCreate; URL.revokeObjectURL = realRevoke;
 
+  /* ---- backups: photos travel inside the backup file ---- */
+  {
+    const jpegBytes = (n, seedByte = 7) => { const b = new Uint8Array(n); b[0] = 0xFF; b[1] = 0xD8; b[2] = 0xFF; for (let i = 3; i < n; i++) b[i] = (i * seedByte) % 251; return b; };
+    const jblob = (n, s) => new Blob([jpegBytes(n, s)], { type: 'image/jpeg' });
+    const jphoto = (hex, nf = 2000, nt = 300, s) => ({ ok: true, full: jblob(nf, s), thumb: jblob(nt, s), w: 640, h: 480, bytes: nf + nt, hex });
+    const sameBytes = async (a, b) => { const x = new Uint8Array(await a.arrayBuffer()), y = new Uint8Array(await b.arrayBuffer()); return x.length === y.length && x.every((v, i) => v === y[i]); };
+    const roundTrip = (obj) => JSON.parse(JSON.stringify(obj));          // what writing then reading the backup file does
+
+    Photos._setAdapter(Photos._memoryAdapter());
+    await Photos.put('a', jphoto('#1d2a47', 2000, 300, 3)); await Photos.put('b', jphoto('#c73a2e', 5000, 700, 5)); await Photos.put('c', jphoto('#ffffff', 900, 200, 9));
+    const exported = roundTrip(await Photos.exportPhotos(['a', 'b', 'c', 'missing']));
+    check('export gives the photos as text and skips an id that has no photo', Object.keys(exported).sort().join() === 'a,b,c'
+      && exported.a.full.startsWith('data:image/jpeg;base64,') && exported.a.w === 640 && exported.a.hex === '#1d2a47');
+
+    const prepared = Photos.prepareImport(exported, ['a', 'b', 'c']);
+    check('a backup\'s photos pass the checks: all 3 accepted, none skipped', prepared.records.length === 3 && prepared.skipped.length === 0);
+    await Photos.clear();
+    const applied = await Photos.applyImport(prepared.records, ['a', 'b', 'c']);
+    const back = await Photos.get('b');
+    check('restore puts the photos back exactly as they were (same bytes, size, colour)', applied.ok && applied.stored === 3
+      && back.w === 640 && back.h === 480 && back.hex === '#c73a2e' && await sameBytes(back.full, jblob(5000, 5)) && await sameBytes(back.thumb, jblob(700, 5)));
+    const st = await Photos.stats();
+    check('stats counts the photos and their size', st.count === 3 && st.bytes === (2300 + 5700 + 1100), JSON.stringify(st));
+
+    // Damaged, fake or oversized photos are refused, never silently stored
+    const good = exported.a;
+    const png = 'data:image/png;base64,' + Buffer.from(jpegBytes(50)).toString('base64');
+    const svg = 'data:image/svg+xml;base64,' + Buffer.from('<svg onload="alert(1)"/>').toString('base64');
+    const notJpegBytes = 'data:image/jpeg;base64,' + Buffer.from('hello this is text, not a picture').toString('base64');
+    const huge = 'data:image/jpeg;base64,' + Buffer.from(jpegBytes(400 * 1024)).toString('base64');
+    const bad = {
+      pngLabel: { ...good, full: png }, svgScript: { ...good, thumb: svg }, textInsideJpegLabel: { ...good, full: notJpegBytes },
+      tooBig: { ...good, full: huge }, brokenBase64: { ...good, full: 'data:image/jpeg;base64,@@@@' }, missingThumb: { full: good.full, w: 10, h: 10 },
+      noSize: { ...good, w: 0 }, wrongType: 'not an object', nul: null,
+    };
+    const prepBad = Photos.prepareImport({ ...bad, ok1: good }, [...Object.keys(bad), 'ok1']);
+    check('damaged, fake or oversized photos are all refused, the one good photo is kept',
+      prepBad.records.length === 1 && prepBad.records[0].id === 'ok1' && prepBad.skipped.length === Object.keys(bad).length,
+      `kept ${prepBad.records.map(r => r.id)}, skipped ${prepBad.skipped.map(s => s.id)}`);
+    check('a photo for an item that is not in the closet is refused', Photos.prepareImport({ ghost: good }, ['a']).skipped[0].reason === 'no-such-item');
+    check('nonsense instead of a photo list is harmless', [null, undefined, 'x', 5, [], [1]].every(v => { const r = Photos.prepareImport(v, ['a']); return r.records.length === 0; }));
+    const manyIds = Array.from({ length: 520 }, (_, i) => 'id' + i), many = Object.fromEntries(manyIds.map(id => [id, good]));
+    const prepMany = Photos.prepareImport(many, manyIds);
+    check('an absurd number of photos is capped at 500', prepMany.records.length === 500 && prepMany.skipped.length === 20);
+
+    // Restore replaces the photos: items that are not in the restored closet lose theirs; matching ids keep them
+    Photos._setAdapter(Photos._memoryAdapter());
+    await Photos.put('keep', jphoto('#111111', 1000, 200, 3)); await Photos.put('gone', jphoto('#222222', 1000, 200, 4)); await Photos.put('both', jphoto('#333333', 1000, 200, 5));
+    const incoming = Photos.prepareImport({ both: { ...good, hex: '#444444' }, fresh: good }, ['keep', 'both', 'fresh']);
+    const r2 = await Photos.applyImport(incoming.records, ['keep', 'both', 'fresh']);
+    check('restore: new photos added, same-id photo replaced, other photos of kept items stay, removed items lose theirs',
+      r2.ok && (await Photos.get('fresh')) && (await Photos.get('both')).hex === '#444444' && (await Photos.get('keep')).hex === '#111111' && (await Photos.get('gone')) === null);
+    // A backup with no photos at all (an older backup) still tidies up, and keeps photos of items it contains
+    const r3 = await Photos.applyImport([], ['keep']);
+    check('an old backup with no photos keeps matching photos and removes the rest', r3.ok && (await Photos.get('keep')) && (await Photos.get('both')) === null && (await Photos.get('fresh')) === null);
+
+    // The big safety test: a restore that fails halfway must put the OLD photos back
+    const flaky = Photos._memoryAdapter();
+    await flaky.put({ id: 'old1', full: jblob(1000, 3), thumb: jblob(200, 3), w: 640, h: 480, bytes: 1200, hex: '#aaaaaa', v: 1 });
+    await flaky.put({ id: 'old2', full: jblob(1000, 4), thumb: jblob(200, 4), w: 640, h: 480, bytes: 1200, hex: '#bbbbbb', v: 1 });
+    let puts = 0; const realPut = flaky.put;
+    flaky.put = async (rec) => { puts++; if (puts === 3) { const e = new Error('disk full'); e.name = 'QuotaExceededError'; throw e; } return realPut(rec); };
+    Photos._setAdapter(flaky);
+    const three = Photos.prepareImport({ n1: good, n2: good, n3: good }, ['n1', 'n2', 'n3']);
+    const failed = await Photos.applyImport(three.records, ['n1', 'n2', 'n3']);
+    check('a restore that fails halfway reports the problem and puts the OLD photos back untouched',
+      failed.ok === false && failed.reason === 'quota' && (await Photos.get('old1')).hex === '#aaaaaa' && (await Photos.get('old2')).hex === '#bbbbbb'
+      && (await Photos.get('n1')) === null && (await Photos.get('n2')) === null && (await Photos.get('n3')) === null);
+
+    // Photos not supported at all
+    Photos._setAdapter(null);
+    check('with no photo storage, a backup with photos is reported (not crashed) and one without is fine',
+      (await Photos.applyImport(three.records, [])).reason === 'unsupported' && (await Photos.applyImport([], [])).ok === true
+      && (await Photos.exportPhotos(['a'])) && Object.keys(await Photos.exportPhotos(['a'])).length === 0 && (await Photos.stats()).count === 0);
+    Photos._setAdapter(Photos._memoryAdapter());
+  }
+
   /* ---- the items in index.html keep their photo info ---- */
   const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
   const noop = () => {}; const store = new Map();

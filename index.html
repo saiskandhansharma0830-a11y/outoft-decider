@@ -643,7 +643,8 @@ img[data-ph]:not([src]) { display: none; }
     </div>
     <div class="card">
       <h2>Backup</h2>
-      <p class="small muted">Your data is stored only on this device. A full backup contains your closet, recent outfits and all feedback. Importing one replaces the current data (a safety copy is kept first).</p>
+      <p class="small muted">Your data is stored only on this device. A full backup contains your closet, recent outfits, all feedback and your photos. Importing one replaces the current data (a safety copy is kept first).</p>
+      <p class="small muted" id="photoStats" style="margin:0 0 6px"></p>
       <p class="small" id="backupStatus" style="margin:0 0 14px"></p>
       <div class="row">
         <button class="btn hidden" id="btnShareBackup" type="button">Share backup</button>
@@ -887,6 +888,8 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<
 const nowIso = () => new Date().toISOString();
 const labelOf = (list, key) => (list.find(x => x.key === key) || {}).label || String(key);
 
+/* "1 item" / "2 items". */
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 function toast(msg, ms = 2400) {
   const t = $('#toast');
   t.textContent = msg;
@@ -3047,6 +3050,9 @@ function renderData(animate) {
   $('#btnExportJsonl').disabled = $('#btnExportCsv').disabled = !state.feedback.length;
   $('#storageInfo').innerHTML = `${state.wardrobe.length} items · ${state.history.length} recent outfits · ${state.feedback.length} feedback records · ${state.wears.length} laundry events · ~${kb} KB used<br>Schema v${SCHEMA_VERSION} · engine ${ENGINE_VERSION}<br>Storage protection: ${persistGranted === true ? 'on (the browser will not clear it automatically)' : persistGranted === false ? 'not granted (back up regularly)' : 'unknown'}`;
   const lb = lastBackupAt(), d = daysSince(lb);
+  if (window.Photos) Photos.stats().then(s => {
+    $('#photoStats').textContent = s.count ? `Photos on this phone: ${s.count} (about ${s.bytes < 1048576 ? Math.max(1, Math.round(s.bytes / 1024)) + ' KB' : (s.bytes / 1048576).toFixed(1) + ' MB'}). Backups include them.` : '';
+  });
   $('#backupStatus').textContent = lb ? `Last backup: ${d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'}.` : 'No backup made on this device yet.';
 }
 
@@ -3165,11 +3171,17 @@ function exportCSV() {
   download(`outfit-feedback-${stamp()}.csv`, text, 'text/csv;charset=utf-8');
   toast(`Exported ${rows.length} feedback event${rows.length === 1 ? '' : 's'}`);
 }
-function backupPayload() {
-  return JSON.stringify({
+/* The backup file as text. Photos go inside it (as text) so one file brings back the whole closet. */
+async function backupPayload() {
+  const ids = state.wardrobe.filter(i => i.photo).map(i => i.id);
+  if (ids.length) toast('Preparing your backup with photos…', 1500);
+  const photos = ids.length && window.Photos ? await Photos.exportPhotos(ids) : {};
+  const body = {
     app: 'outfit-decider', schemaVersion: SCHEMA_VERSION, engineVersion: ENGINE_VERSION, exportedAt: nowIso(),
     wardrobe: state.wardrobe, history: state.history, feedback: state.feedback, wears: state.wears, prefs: state.prefs,
-  }, null, 2);
+  };
+  if (Object.keys(photos).length) body.photos = photos;          // older backups simply have no "photos" part
+  return JSON.stringify(body, null, 2);
 }
 /* Remember when the last backup was made (shown on My Data, used for the reminder). */
 function markBackup() {
@@ -3179,18 +3191,21 @@ function markBackup() {
   renderBackupNudge();
 }
 function lastBackupAt() { const m = Store.read(KEYS.meta, {}) || {}; return m.lastBackupAt || null; }
-function exportAll() {
-  download(`outfit-decider-backup-${stamp()}.json`, backupPayload(), 'application/json');
+async function exportAll() {
+  const text = await backupPayload();
+  download(`outfit-decider-backup-${stamp()}.json`, text, 'application/json');
   markBackup();
 }
 /* On phones the share sheet lets you save the backup straight to Files, Drive or email. */
 async function shareBackup() {
   try {
-    const file = new File([backupPayload()], `outfit-decider-backup-${stamp()}.json`, { type: 'application/json' });
+    const text = await backupPayload();
+    const name = `outfit-decider-backup-${stamp()}.json`;
+    const file = new File([text], name, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: 'Outfit Decider backup' });
       markBackup();
-    } else exportAll();
+    } else { download(name, text, 'application/json'); markBackup(); }
   } catch (e) {
     if (e && e.name !== 'AbortError') { console.error(e); toast('Sharing failed. Use Download backup instead.'); }
   }
@@ -3212,7 +3227,7 @@ function renderBackupNudge() {
    - nothing in the backup is dropped silently: skipped items are counted and reported. */
 function importBackup(file) {
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     try {
       let data;
       try { data = JSON.parse(reader.result); } catch (e) { throw new Error('That file is not valid JSON.'); }
@@ -3226,9 +3241,16 @@ function importBackup(file) {
       const history = Array.isArray(migrated.history) ? migrated.history : [];
       const feedback = Array.isArray(migrated.feedback) ? migrated.feedback : [];
       const labels = new Set(feedback.filter(f => f && f.outfitId).map(f => f.outfitId)).size;
+      // The photos in the file are checked NOW, before anything is changed. Nothing is stored yet.
+      const wardrobeIds = wardrobe.map(i => i.id);
+      const photoCheck = window.Photos && data.photos ? Photos.prepareImport(data.photos, wardrobeIds) : { records: [], skipped: [] };
+      const nPhotos = photoCheck.records.length, nSkippedPhotos = photoCheck.skipped.length;
       const hasCurrent = state.wardrobe.length || state.feedback.length || state.history.length;
-      const msg = `Restore this backup?\n\nBackup contains:\n• ${wardrobe.length} closet item${wardrobe.length === 1 ? '' : 's'}${skipped ? ` (${skipped} unreadable item${skipped === 1 ? '' : 's'} skipped)` : ''}\n• ${feedback.length} feedback event${feedback.length === 1 ? '' : 's'} (${labels} outfits rated)\n• ${history.length} recent outfit${history.length === 1 ? '' : 's'}`
-        + (hasCurrent ? `\n\nThis replaces what is here now (${state.wardrobe.length} items, ${state.feedback.length} feedback events). A safety copy of the current data is kept first.` : '');
+      const haveCurrentPhotos = state.wardrobe.some(i => i.photo);
+      const photoLine = nPhotos || nSkippedPhotos
+        ? `\n• ${nPhotos} photo${nPhotos === 1 ? '' : 's'}${nSkippedPhotos ? ` (${nSkippedPhotos} unreadable photo${nSkippedPhotos === 1 ? '' : 's'} skipped)` : ''}` : '';
+      const msg = `Restore this backup?\n\nBackup contains:\n• ${wardrobe.length} closet item${wardrobe.length === 1 ? '' : 's'}${skipped ? ` (${skipped} unreadable item${skipped === 1 ? '' : 's'} skipped)` : ''}\n• ${feedback.length} feedback event${feedback.length === 1 ? '' : 's'} (${labels} outfits rated)\n• ${history.length} recent outfit${history.length === 1 ? '' : 's'}${photoLine}`
+        + (hasCurrent ? `\n\nThis replaces what is here now (${plural(state.wardrobe.length, "item", "items")}, ${plural(state.feedback.length, "feedback event", "feedback events")}). A safety copy of the current data is kept first.${haveCurrentPhotos ? ' Photos of items that are not in this backup will be removed.' : ''}` : '');
       if (!confirm(msg)) return;
       if (hasCurrent) {
         const safetyKey = 'outfitDecider.preImport.' + Date.now();
@@ -3239,10 +3261,25 @@ function importBackup(file) {
       if (data.prefs && typeof data.prefs === 'object') mergePrefs(data.prefs); else normalisePrefs();
       if (!(saveWardrobe() && saveHistory() && saveFeedback() && saveWears() && savePrefs())) throw new Error('Saving failed part-way. Your previous data is kept under a safety copy.');
       Store.write(KEYS.meta, { schemaVersion: SCHEMA_VERSION, importedAt: nowIso(), importedFromSchema: ver, showLaundryNotice: !!migrated.laundryDefaultsApplied && wardrobe.length > 0 });
+      // Photos: store the imported ones and remove photos of items that are gone (all or nothing, see photos.js).
+      // Then forget the photo info of any item whose picture is not actually there, so nothing points at a missing photo.
+      let photoNotice = '';
+      if (window.Photos) {
+        const res = await Photos.applyImport(photoCheck.records, wardrobeIds);
+        if (!res.ok) photoNotice = ' The photos could not be restored' + (res.reason === 'quota' ? ' (phone storage is full).' : '.');
+        let changed = false;
+        for (const it of state.wardrobe) {
+          const rec = await Photos.get(it.id);
+          if (it.photo && !rec) { it.photo = null; changed = true; }                                         // points at a picture that is not there
+          else if (!it.photo && rec) { it.photo = { v: 1, w: rec.w, h: rec.h, hex: rec.hex || null }; changed = true; }   // an older backup of this same closet: re-link its photo
+        }
+        if (changed) saveWardrobe();
+      } else if (state.wardrobe.some(i => i.photo)) { state.wardrobe.forEach(i => { i.photo = null; }); saveWardrobe(); }
       state.session = null;
       renderAll();
       switchTab(state.wardrobe.length ? 'today' : 'wardrobe');
-      toast(`Restored ${wardrobe.length} items and ${feedback.length} feedback events`, 4000);
+      const done = photoNotice ? 0 : nPhotos;
+      toast(`Restored ${plural(wardrobe.length, "item", "items")} and ${plural(feedback.length, "feedback event", "feedback events")}${done ? ` and ${done} photo${done === 1 ? '' : 's'}` : ''}.${nSkippedPhotos ? ` ${nSkippedPhotos} unreadable photo${nSkippedPhotos === 1 ? ' was' : 's were'} skipped.` : ''}${photoNotice}`, 5000);
     } catch (e) {
       console.error(e); toast('Import failed: ' + e.message, 5000);
     } finally { $$('input[type=file]').forEach(i => { i.value = ''; }); }
