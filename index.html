@@ -219,19 +219,20 @@ button, .btn, .seg button, .tabbar button, .tile, .colour-trigger { -webkit-user
 button:focus:not(:focus-visible), select:focus:not(:focus-visible), input:focus:not(:focus-visible) { outline: none; }
 .btn:active, .seg button:active, .tile:active, .colour-trigger:active, .link-btn:active { opacity: .6; }
 .tabbar button:active { opacity: .6; }
-body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+body { padding-bottom: calc(var(--dock-h, 76px) + 16px); }   /* --dock-h is measured by the page (see measureDock) */
 .wrap { padding: 4px 16px 24px; }
 .topbar-inner { padding: 12px 16px 8px; }
 .brand h1 { font-size: 1.125rem; }
 .page-title { font-size: 1.875rem; margin-top: 12px; }
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(3, 1fr);
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; flex-direction: column; }
+.tabbar { position: relative; display: grid; grid-template-columns: repeat(3, 1fr);
   background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
   border-top: 1px solid var(--border); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
 .tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: none;
   min-height: 54px; border-radius: 12px; color: var(--faint); font-size: .6875rem; font-weight: 500; cursor: pointer; }
 .tabbar button[aria-selected="true"] { color: var(--accent); font-weight: 600; }
 .tabbar svg { width: 26px; height: 26px; }
-#toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+#toast { bottom: calc(var(--dock-h, 76px) + 14px); }
 .card { padding: 18px; border-radius: 18px; }
 .btn { min-height: 52px; font-size: 1rem; }
 .btn.sm { min-height: 42px; padding: 8px 14px; }
@@ -299,13 +300,13 @@ body.sheet-open { overflow: hidden; }
    Alive UI: motion, sticky status, hero outfit, action bar, dashboard
    ===================================================================== */
 @property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
-:root { --tabbar-h: 66px; --ease: cubic-bezier(.2,.8,.2,1); --ring-ok: #34c759; --ring-warn: #ff9f0a; }
+:root { --ease: cubic-bezier(.2,.8,.2,1); --ring-ok: #34c759; --ring-warn: #ff9f0a; }
 .card { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 28px rgba(0,0,0,.05); }
 .btn { transition: transform .12s var(--ease), background-color .15s ease, opacity .15s ease; }
 .btn:active, .seg button:active, .tile:active, .sschip:active { transform: scale(.96); }
 .seg button { transition: transform .12s var(--ease), background-color .15s ease, color .15s ease; }
 #outfitArea, #ctxCard, #wardrobeList { scroll-margin-top: 112px; }
-body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+/* (the toast now follows the measured bottom box via --dock-h, so no special case is needed on Decide) */
 
 /* Header shrinks as you scroll */
 .topbar { transition: box-shadow .2s ease; }
@@ -387,11 +388,11 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* Sticky action bar */
-.actionbar { position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); z-index: 20; margin: 14px 10px 10px; padding: 8px;
-  display: grid; grid-template-columns: 56px 1fr 1fr 1.25fr; gap: 8px; background: var(--bar);
+.actionbar { margin: 0 10px 8px; padding: 8px;
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; background: var(--bar);
   -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
   border: 1px solid var(--border); border-radius: 22px; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
-.actionbar .btn { min-height: 52px; border-radius: 15px; font-weight: 600; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 1rem; }
+.actionbar .btn { min-height: 52px; border-radius: 15px; font-weight: 600; padding: 8px 6px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: min(1rem, 15px); white-space: nowrap; overflow: hidden; }
 .actionbar .btn svg { width: 20px; height: 20px; flex: none; }
 .actionbar .btn.just { animation: pop .42s var(--ease); }
 @keyframes pop { 40% { transform: scale(1.14); } }
@@ -467,6 +468,9 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
   <div class="statusstrip hidden" id="statusStrip" aria-label="Today at a glance"></div>
 </header>
 
+<!-- One box holds both bottom bars, stacked, so they can never overlap whatever their heights. -->
+<div class="dock" id="dock">
+<div id="actionDock" class="hidden"></div>
 <nav class="tabbar" role="tablist" aria-label="Main sections">
   <span class="tab-pill" aria-hidden="true"></span>
   <button role="tab" data-tab="wardrobe" aria-selected="false" aria-controls="tab-wardrobe">
@@ -479,6 +483,7 @@ body.on-decide #toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>
     <span>My Data</span></button>
 </nav>
+</div>
 
 <main class="wrap">
   <div id="storageBanner" class="banner warn hidden" role="alert"></div>
@@ -2188,12 +2193,41 @@ function blockHtml(cls, role, item, n) {
     <div><div class="bn">${escapeHtml(item.name)}</div><div class="bm">${role === typeLabel(item.type) ? role : role + ' · ' + typeLabel(item.type)} · ${c.label}</div></div>${wear}</div>`;
 }
 
+/* The bottom box holds the action bar above the tab bar. Its real height can change (bigger phone text,
+   the action bar showing or hiding), so we measure it instead of guessing: the page's bottom padding and
+   the toast both follow the measured size. */
+function measureDock() {
+  const d = $('#dock'); if (!d) return;
+  document.documentElement.style.setProperty('--dock-h', d.offsetHeight + 'px');
+}
+/* Previous / Bad / Good / Reroll. Only shown on Decide while there is an outfit. */
+function renderActionBar(rated) {
+  const dock = $('#actionDock'); if (!dock) return;
+  const s = state.session, cur = s && s.current;
+  const show = currentTab === 'today' && !!cur;
+  dock.classList.toggle('hidden', !show);
+  if (!show) { dock.innerHTML = ''; measureDock(); return; }
+  const fb = latestFeedbackFor(cur.entry.id);
+  const hasPast = !!(s.past && s.past.length);
+  dock.innerHTML = `<div class="actionbar">
+      <button class="btn prev" id="btnPrev" type="button"${hasPast ? '' : ' disabled'} aria-label="Go back to the previous outfit">${ICONS.prev}</button>
+      <button class="btn bad${rated === 'bad' ? ' just' : ''}" id="btnBad" type="button" aria-pressed="${!!fb && fb.label === 'bad'}">${ICONS.bad}Bad</button>
+      <button class="btn good${rated === 'good' ? ' just' : ''}" id="btnGood" type="button" aria-pressed="${!!fb && fb.label === 'good'}">${ICONS.good}Good</button>
+      <button class="btn primary" id="btnRerollBar" type="button">${ICONS.reroll}Reroll</button>
+    </div>`;
+  $('#btnGood').onclick = () => recordFeedback('good');
+  $('#btnBad').onclick = openBadDialog;
+  $('#btnPrev').onclick = () => { buzz(8); previousOutfit(); };
+  $('#btnRerollBar').onclick = () => { buzz(10); generate(canReroll()); scrollToOutfit(); };
+  measureDock();
+}
+
 function renderOutfit() {
   renderStatus();
   const area = $('#outfitArea');
   const s = state.session;
   const cur = s && s.current;
-  if (!cur) { area.innerHTML = state.wardrobe.length ? '' : emptyWardrobeHtml(); bindEmpty(); return; }
+  if (!cur) { area.innerHTML = state.wardrobe.length ? '' : emptyWardrobeHtml(); bindEmpty(); renderActionBar(null); return; }
   const anim = nextAnim; nextAnim = null;
   const rated = justRated; justRated = null;
   const { rec, entry } = cur;
@@ -2255,18 +2289,9 @@ function renderOutfit() {
         : `<button class="btn block" id="btnWear" type="button">I wore this</button>`}</div>
       <p class="small muted fb-status">${fb ? `✓ Saved as <b>${cap(fb.label)}</b>${fb.reasons && fb.reasons.length ? ' (' + fb.reasons.map(k => (BAD_REASONS.find(r => r.key === k) || { label: k }).label.toLowerCase()).join(', ') + ')' : ''}. Tap the other button to change it; both answers are kept.` : 'Rate this outfit to add it to your feedback dataset.'}</p>
     </div>
-    <div class="actionbar">
-      <button class="btn prev" id="btnPrev" type="button"${hasPast ? '' : ' disabled'} aria-label="Go back to the previous outfit">${ICONS.prev}</button>
-      <button class="btn bad${rated === 'bad' ? ' just' : ''}" id="btnBad" type="button" aria-pressed="${!!fb && fb.label === 'bad'}">${ICONS.bad}Bad</button>
-      <button class="btn good${rated === 'good' ? ' just' : ''}" id="btnGood" type="button" aria-pressed="${!!fb && fb.label === 'good'}">${ICONS.good}Good</button>
-      <button class="btn primary" id="btnRerollBar" type="button">${ICONS.reroll}Reroll</button>
-    </div>
   </div>`;
 
-  $('#btnGood').onclick = () => recordFeedback('good');
-  $('#btnBad').onclick = openBadDialog;
-  $('#btnPrev').onclick = () => { buzz(8); previousOutfit(); };
-  $('#btnRerollBar').onclick = () => { buzz(10); generate(canReroll()); scrollToOutfit(); };
+  renderActionBar(rated);
   const bw = $('#btnWear'); if (bw) bw.onclick = wearOutfit;
   const bu = $('#btnUndoWear'); if (bu) bu.onclick = undoWear;
   animateRings(area);
@@ -2707,6 +2732,7 @@ function switchTab(name, fromPop) {
   if (name === 'data') renderData(true);
   if (name === 'today') { renderOutfit(); renderHistory(); renderBackupNudge(); }
   renderStatus();
+  renderActionBar();                       // shows on Decide when there is an outfit, hidden everywhere else
   window.scrollTo(0, 0);
   if (prevTab && prevTab !== name) {
     const sec = $('#tab-' + name), cls = TAB_ORDER.indexOf(name) > TAB_ORDER.indexOf(prevTab) ? 'tab-in-r' : 'tab-in-l';
@@ -2998,6 +3024,9 @@ function init() {
   $('#btnDismissLaundry').onclick = () => { const m = Store.read(KEYS.meta, {}) || {}; Store.write(KEYS.meta, { ...m, showLaundryNotice: false }); renderWardrobe(); };
 
   $$('nav.tabbar button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+  measureDock();
+  if (window.ResizeObserver) new ResizeObserver(measureDock).observe($('#dock'));   // follows bigger text, rotation, etc.
+  addEventListener('resize', measureDock);
   $('#statusStrip').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ss]'); if (!b) return;
     if (b.dataset.ss === 'ctx') { switchTab('today'); setTimeout(() => $('#ctxCard').scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth', block: 'start' }), 60); }
